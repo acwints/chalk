@@ -1,0 +1,56 @@
+import ChalkCore
+import XCTest
+
+final class RecordingStoreTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("chalk-tests-\(UUID().uuidString)")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    func testFolderNameFormat() {
+        var c = DateComponents()
+        c.year = 2026; c.month = 11; c.day = 30; c.hour = 9; c.minute = 5; c.second = 7
+        let date = Calendar.current.date(from: c)!
+        XCTAssertEqual(RecordingStore.folderName(for: date), "20261130-090507")
+    }
+
+    func testFinishWritesContractFiles() throws {
+        let store = RecordingStore(root: root)
+        let folder = try store.makeFolder()
+        try Data("video".utf8).write(to: folder.appendingPathComponent(RecordingStore.videoName))
+        let info = RecordingInfo(createdAt: Date(timeIntervalSince1970: 1_800_000_000), durationSeconds: 12.5,
+                                 sourceApp: "Safari", sourceBundleID: "com.apple.Safari",
+                                 sourceWindowTitle: "Docs", transcript: "hello world")
+        try store.finish(folder: folder, info: info, contactSheetJPEG: Data([0xFF, 0xD8]))
+
+        for name in ["recording.mp4", "transcript.txt", "contact-sheet.jpg", "recording.json"] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), name)
+        }
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("transcript.txt"), encoding: .utf8), "hello world")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("recording.json"))) as! [String: Any]
+        XCTAssertEqual(Set(json.keys), ["createdAt", "durationSeconds", "sourceApp", "sourceBundleID", "sourceWindowTitle", "transcript"])
+        XCTAssertEqual(json["createdAt"] as? String, "2027-01-15T08:00:00Z")
+        XCTAssertEqual(store.info(at: folder), info)
+    }
+
+    func testPruneKeepsNewest() throws {
+        let store = RecordingStore(root: root)
+        for i in 0..<5 {
+            let folder = root.appendingPathComponent("2026010\(i)-000000")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: folder.appendingPathComponent(RecordingStore.infoName))
+        }
+        store.prune(keep: 2)
+        XCTAssertEqual(store.recordings().map(\.lastPathComponent), ["20260104-000000", "20260103-000000"])
+    }
+
+    func testCaptionPhraseKeepsLastWords() {
+        let text = (1...20).map(String.init).joined(separator: " ")
+        XCTAssertEqual(CaptionText.visiblePhrase(text), (7...20).map(String.init).joined(separator: " "))
+    }
+}
