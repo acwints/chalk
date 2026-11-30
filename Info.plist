@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>io.github.acwints.chalk</string>
+  <key>CFBundleName</key><string>Chalk</string>
+  <key>CFBundleDisplayName</key><string>Chalk</string>
+  <key>CFBundleExecutable</key><string>Chalk</string>
+  <key>CFBundleIconFile</key><string>Chalk</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSCameraUsageDescription</key><string>Shows your camera in the corner of screen recordings.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Records your voice with screen recordings and transcribes it on your Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Transcribes recordings on your Mac for live captions and the saved transcript.</string>
+</dict>
+</plist>
