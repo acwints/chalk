@@ -1,6 +1,31 @@
 # Chalk
 
-A macOS menu bar app for recording your screen while you talk and draw on it.
+A desktop app for recording your screen while you talk and draw on it.
+
+## Windows
+
+Requires Windows 11 on a 64-bit Intel or AMD PC. Extract the `Chalk-<version>-windows-x64.zip` release, then run `Chalk.exe` from the extracted folder. The Chalk icon appears in the system tray.
+
+- Use **Start recording** or `Alt+Shift+A` to record the display under the pointer. The tray menu has microphone and webcam toggles.
+- Use **Draw on screen** or `Alt+Shift+D` while recording, then click and drag to draw. Use the same shortcut to return to the normal pointer. Undo and clear are in the tray menu.
+- When you stop, Chalk saves the video in `Videos/Chalk` and copies the file to your clipboard. Choose **Copy Last Audio** to paste the separate mic track as an attachment in apps that accept pasted files. Use **Open Recordings Folder** to find both files.
+- Recordings stay on your PC. Chalk saves MP4 video and M4A audio when those encoders are available, with WebM as a fallback. Live captions, transcripts, and webcam effects are macOS features.
+
+### Build from source on Windows
+
+Install Node.js 22 or later, then run these commands from the repository root.
+
+```sh
+npm --prefix windows ci
+npm --prefix windows start
+npm --prefix windows test
+npm --prefix windows run smoke
+npm --prefix windows run package
+```
+
+The portable build is in `dist/Chalk-win32-x64`. Release builds are unsigned.
+
+## macOS
 
 - Screen and microphone recording to `.mp4`
 - Webcam bubble in the bottom-right corner, with optional studio light, black background and logo
@@ -8,12 +33,12 @@ A macOS menu bar app for recording your screen while you talk and draw on it.
 - Live captions, transcribed on your Mac
 - When you stop, the video is copied to the clipboard: `⌘V` attaches it in Slack, Messages, Mail, GitHub and anywhere else that takes files
 
-## Requirements
+### Requirements
 
 - macOS 15 or later on an Apple Silicon Mac
 - Captions use Apple's on-device speech recognition; on macOS 26 they are faster and more accurate
 
-## Install
+### Install
 
 1. Download `Chalk-<version>.zip` from [Releases](https://github.com/acwints/chalk/releases) and double-click it to unzip.
 2. Drag `Chalk.app` into your `Applications` folder.
@@ -120,7 +145,7 @@ scripts/release.sh 0.2.0             # dist/Chalk-0.2.0.zip; see the script for 
 swift scripts/generate-icon.swift    # regenerates Resources/Chalk.icns
 ```
 
-Pushing a tag such as `v0.2.0` runs the release workflow, which tests, packages and publishes the zip as a GitHub release.
+Pushing a tag such as `v0.2.0` runs the release workflow, which tests and packages both apps before publishing their ZIPs in one GitHub release.
 
 ## License
 

@@ -14,3 +14,17 @@ jobs:
         run: swift build -c release
       - name: Test
         run: swift test
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - run: npm --prefix windows ci
+      - run: npm --prefix windows test
+      - run: npm --prefix windows run smoke
+      - run: npm --prefix windows run package

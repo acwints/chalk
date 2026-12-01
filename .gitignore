@@ -5,3 +5,5 @@ dist/
 *.DS_Store
 DerivedData/
 Resources/Chalk.iconset/
+
+node_modules/
