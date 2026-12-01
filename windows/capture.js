@@ -27,8 +27,13 @@ window.addEventListener('resize', resizeInk);
 resizeInk();
 
 function extendStroke(event) {
-  stroke.push([event.offsetX / ink.clientWidth, event.offsetY / ink.clientHeight]);
-  paintInk();
+  const point = [event.offsetX / ink.clientWidth, event.offsetY / ink.clientHeight];
+  const [x, y] = stroke.at(-1) ?? point;
+  stroke.push(point);
+  inkContext.beginPath();
+  inkContext.moveTo(x * ink.width, y * ink.height);
+  inkContext.lineTo(point[0] * ink.width, point[1] * ink.height);
+  inkContext.stroke();
 }
 
 ink.addEventListener('pointerdown', event => {
@@ -139,10 +144,11 @@ window.startChalk = async ({ microphone, webcam }) => {
         return null;
       }
     }
-    const [mic, cam] = await Promise.all([
-      tryDevice(microphone, { audio: true }, 'microphone'),
-      tryDevice(webcam, { video: { width: 640, height: 480 } }, 'webcam'),
-    ]);
+    const mic = await tryDevice(microphone, { audio: true }, 'microphone');
+    if (microphone && !mic) {
+      throw new Error('Chalk couldn’t access the microphone. Check Windows microphone access or turn off Microphone in the tray.');
+    }
+    const cam = await tryDevice(webcam, { video: { width: 640, height: 480 } }, 'webcam');
     if (cam) {
       camera.srcObject = cam;
       await camera.play();
