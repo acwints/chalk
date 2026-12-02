@@ -4,7 +4,7 @@ A desktop app for recording your screen while you talk and draw on it.
 
 ## Windows
 
-Requires Windows 11 on a 64-bit Intel or AMD PC. Extract the `Chalk-<version>-windows-x64.zip` release, then run `Chalk.exe` from the extracted folder. The Chalk icon appears in the system tray.
+Requires Windows 11 on a 64-bit Intel or AMD PC. Download `Chalk-<version>-windows-x64.zip` from [GitHub Releases](https://github.com/acwints/chalk/releases/latest), extract the whole ZIP, and open `Chalk.exe` inside `Chalk-win32-x64`. The Chalk icon appears in the system tray. Windows may show a SmartScreen warning because the executable is unsigned.
 
 - Use **Start recording** or `Alt+Shift+A` to record the display under the pointer. The tray menu has microphone and webcam toggles.
 - Use **Draw on screen** or `Alt+Shift+D` while recording, then click and drag to draw. Use the same shortcut to return to the normal pointer. Undo and clear are in the tray menu.
@@ -40,16 +40,9 @@ The portable build is in `dist/Chalk-win32-x64`. Release builds are unsigned.
 
 ### Install
 
-1. Download `Chalk-<version>.zip` from [Releases](https://github.com/acwints/chalk/releases) and double-click it to unzip.
+1. Download the macOS ZIP from [GitHub Releases](https://github.com/acwints/chalk/releases/latest) and double-click it to unzip. The macOS 0.2.0 download is signed and notarized by Apple.
 2. Drag `Chalk.app` into your `Applications` folder.
-3. Release builds are not notarized by Apple, so macOS blocks the first launch. Run this once in Terminal:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/Chalk.app
-   ```
-
-   Or open Chalk, dismiss the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-4. Open Chalk. It has no Dock icon; look for the chalk-stroke icon in the menu bar.
+3. Open Chalk from `Applications`, then look for the chalk-stroke icon in the menu bar.
 
 ### First recording
 
@@ -65,7 +58,7 @@ To start Chalk when you log in, choose **Open at Login** from its menu.
 
 ### Update
 
-Quit Chalk, replace `Chalk.app` in `Applications` with the new version, and run the `xattr` command again. macOS may ask for Screen Recording permission again because release builds are not signed with an Apple Developer ID.
+Quit Chalk, replace `Chalk.app` in `Applications` with the new version, and reopen it. If macOS asks for Screen Recording permission after you upgrade from an older build, grant it and reopen Chalk.
 
 ### Uninstall
 
@@ -145,7 +138,7 @@ scripts/release.sh 0.2.0             # dist/Chalk-0.2.0.zip; see the script for 
 swift scripts/generate-icon.swift    # regenerates Resources/Chalk.icns
 ```
 
-Pushing a tag such as `v0.2.0` runs the release workflow, which tests and packages both apps before publishing their ZIPs in one GitHub release.
+Pushing a tag such as `v0.2.0` runs the release workflow, which tests and packages both apps before publishing their ZIPs in one GitHub release. CI builds the Mac ZIP with an ad-hoc signature. Publish the notarized Mac ZIP and its updated checksum using `scripts/release.sh` with `DEVELOPER_ID` and `NOTARY_PROFILE`.
 
 ## License
 
