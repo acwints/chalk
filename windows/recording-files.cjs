@@ -68,8 +68,12 @@ async function savedRecording(root) {
   async function findFile(folder, names) {
     for (const name of names) {
       const path = join(folder, name);
-      const info = await stat(path, { throwIfNoEntry: false });
-      if (info?.isFile() && info.size > 0) return path;
+      try {
+        const info = await stat(path);
+        if (info.isFile() && info.size > 0) return path;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
     }
     return null;
   }
