@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>io.github.acwints.chalk</string>
-  <key>CFBundleName</key><string>Chalk</string>
-  <key>CFBundleDisplayName</key><string>Chalk</string>
-  <key>CFBundleExecutable</key><string>Chalk</string>
-  <key>CFBundleIconFile</key><string>Chalk</string>
+  <key>CFBundleName</key><string>Arrowclip</string>
+  <key>CFBundleDisplayName</key><string>Arrowclip</string>
+  <key>CFBundleExecutable</key><string>Arrowclip</string>
+  <key>CFBundleIconFile</key><string>Arrowclip</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>

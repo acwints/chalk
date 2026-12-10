@@ -22,8 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Paths.ensure()
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = ChalkIdentity.menuBarIcon()
-        item.button?.toolTip = "Chalk"
+        item.button?.image = ArrowclipIdentity.menuBarIcon()
+        item.button?.toolTip = "Arrowclip"
 
         let menu = NSMenu()
         menu.delegate = self
@@ -42,12 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loginItem.target = self
         menu.addItem(loginItem)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Chalk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Arrowclip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
 
         session.onActiveChanged = { [weak self] active in self?.recordingChanged(active) }
         session.onPermissionRequired = { [weak self] in
-            self?.session.showToast("Grant Screen Recording to Chalk in System Settings, then try again")
+            self?.session.showToast("Grant Screen Recording to Arrowclip in System Settings, then try again")
             self?.settings.show()
         }
 

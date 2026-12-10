@@ -1,8 +1,8 @@
-# Chalk
+# Arrowclip
 
-A desktop app for recording your screen while you talk and draw on it.
+An open-source screen recorder with on-screen drawing and live captions on macOS. [arrowclip.com](https://arrowclip.com)
 
-## Chalk Hosted
+## Arrowclip Hosted
 
 The optional hosted beta provides a private workspace library, browser playback, and revocable viewing links. Upload an MP4 or WebM and, optionally, a plain-text transcript. The planned subscription is **US$7.95 per seat per month**.
 
@@ -10,12 +10,12 @@ The optional hosted beta provides a private workspace library, browser playback,
 
 ## Windows
 
-Requires Windows 11 on a 64-bit Intel or AMD PC. Extract the `Chalk-<version>-windows-x64.zip` release, then run `Chalk.exe` from the extracted folder. The Chalk icon appears in the system tray.
+Requires Windows 11 on a 64-bit Intel or AMD PC. Download `Arrowclip-<version>-windows-x64.zip` from [GitHub Releases](https://github.com/acwints/chalk/releases/latest), extract the whole ZIP, and open `Arrowclip.exe` inside `Arrowclip-win32-x64`. The Arrowclip icon appears in the system tray. Windows may show a SmartScreen warning because the executable is unsigned.
 
 - Use **Start recording** or `Alt+Shift+A` to record the display under the pointer. The tray menu has microphone and webcam toggles.
 - Use **Draw on screen** or `Alt+Shift+D` while recording, then click and drag to draw. Use the same shortcut to return to the normal pointer. Undo and clear are in the tray menu.
-- When you stop, Chalk saves the video in `Videos/Chalk` and copies the file to your clipboard. Choose **Copy Last Audio** to paste the separate mic track as an attachment in apps that accept pasted files. Use **Open Recordings Folder** to find both files.
-- Recordings stay on your PC. Chalk saves MP4 video and M4A audio when those encoders are available, with WebM as a fallback. Live captions, transcripts, and webcam effects are macOS features.
+- When you stop, Arrowclip saves the video in `Videos/Chalk` and copies the file to your clipboard. Choose **Copy Last Audio** to paste the separate mic track as an attachment in apps that accept pasted files. Use **Open Recordings Folder** to find both files.
+- Recordings stay on your PC. Arrowclip saves MP4 video and M4A audio when those encoders are available, with WebM as a fallback. Live captions, transcripts, and webcam effects are macOS features.
 
 ### Build from source on Windows
 
@@ -29,7 +29,7 @@ npm --prefix windows run smoke
 npm --prefix windows run package
 ```
 
-The portable build is in `dist/Chalk-win32-x64`. Release builds are unsigned.
+The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned.
 
 ## macOS
 
@@ -46,36 +46,29 @@ The portable build is in `dist/Chalk-win32-x64`. Release builds are unsigned.
 
 ### Install
 
-1. Download `Chalk-<version>.zip` from [Releases](https://github.com/acwints/chalk/releases) and double-click it to unzip.
-2. Drag `Chalk.app` into your `Applications` folder.
-3. Release builds are not notarized by Apple, so macOS blocks the first launch. Run this once in Terminal:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/Chalk.app
-   ```
-
-   Or open Chalk, dismiss the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-4. Open Chalk. It has no Dock icon; look for the chalk-stroke icon in the menu bar.
+1. Download `Arrowclip-<version>.zip` from [Releases](https://github.com/acwints/chalk/releases) and double-click it to unzip.
+2. Drag `Arrowclip.app` into your `Applications` folder.
+3. Open Arrowclip from `Applications`, then look for the arrow icon in the menu bar. If macOS blocks a build that has not been notarized, open **System Settings → Privacy & Security** and click **Open Anyway**.
 
 ### First recording
 
 Press `⌥⇧A`. macOS asks for each permission the first time:
 
-1. **Screen Recording.** Allow it in System Settings, then quit Chalk from its menu bar icon and open it again. macOS only applies this permission after a relaunch.
+1. **Screen Recording.** Allow it in System Settings, then quit Arrowclip from its menu bar icon and open it again. macOS only applies this permission after a relaunch.
 2. **Microphone**, then **Camera**. Click Allow.
 3. On macOS 15, **Speech Recognition** for captions. Click Allow.
 
 Press `⌥⇧A` again to start recording. **Settings… → Permissions** shows which permissions are granted, with buttons to open the right System Settings page.
 
-To start Chalk when you log in, choose **Open at Login** from its menu.
+To start Arrowclip when you log in, choose **Open at Login** from its menu.
 
 ### Update
 
-Quit Chalk, replace `Chalk.app` in `Applications` with the new version, and run the `xattr` command again. macOS may ask for Screen Recording permission again because release builds are not signed with an Apple Developer ID.
+Quit the old app, replace it in `Applications` with `Arrowclip.app`, and open Arrowclip. Your recordings and settings stay in their existing folders. If macOS asks for Screen Recording permission, grant it and reopen the app.
 
 ### Uninstall
 
-Quit Chalk, delete `/Applications/Chalk.app`, and delete `~/Library/Application Support/Chalk` to remove recordings and settings. Remove Chalk from **System Settings → Privacy & Security** under Screen Recording, Microphone and Camera.
+Quit Arrowclip, delete `/Applications/Arrowclip.app`, and delete `~/Library/Application Support/Chalk` to remove recordings and settings. Remove Arrowclip from **System Settings → Privacy & Security** under Screen Recording, Microphone and Camera.
 
 ## Shortcuts
 
@@ -86,7 +79,7 @@ Quit Chalk, delete `/Applications/Chalk.app`, and delete `~/Library/Application 
 | `⇧` + move pointer | Draw while recording |
 | `⌥⇧D` | Draw by clicking and dragging; press again to return to the normal pointer |
 
-`esc` is taken over only while a recording is running. The recording controls at the top of the screen (undo, clear, stop, discard) are left out of the video. If macOS ends the screen capture itself, for example when you stop sharing from the menu bar, Chalk saves what was recorded so far.
+`esc` is taken over only while a recording is running. The recording controls at the top of the screen (undo, clear, stop, discard) are left out of the video. If macOS ends the screen capture itself, for example when you stop sharing from the menu bar, Arrowclip saves what was recorded so far.
 
 The menu bar icon also has **Copy Last Transcript** and **Open Recordings Folder**.
 
@@ -99,11 +92,11 @@ The menu bar icon also has **Copy Last Transcript** and **Open Recordings Folder
 | Speech Recognition | Captions on macOS 15 |
 | Camera | The webcam bubble |
 
-Chalk does not need Accessibility or Input Monitoring.
+Arrowclip does not need Accessibility or Input Monitoring.
 
 ## Privacy
 
-The desktop app keeps recordings and transcripts on your Mac and makes no network requests. Transcription uses only on-device speech recognition. If your language has no on-device model, there are no captions. macOS may download its speech model the first time. Chalk Hosted receives the video and transcript files you choose to upload from your browser.
+The desktop app keeps recordings and transcripts on your Mac and makes no network requests. Transcription uses only on-device speech recognition. If your language has no on-device model, there are no captions. macOS may download its speech model the first time. Arrowclip Hosted receives the video and transcript files you choose to upload from your browser.
 
 ## Recordings
 
@@ -139,19 +132,19 @@ Requires Xcode 16 or later; Xcode 26 to build the macOS 26 caption path.
 ```sh
 git clone https://github.com/acwints/chalk.git
 cd chalk
-./build.sh                 # builds, signs, installs to ~/Applications/Chalk.app
-open ~/Applications/Chalk.app
+./build.sh                 # builds, signs, installs to ~/Applications/Arrowclip.app
+open ~/Applications/Arrowclip.app
 ```
 
 `build.sh` signs with your Apple Development certificate if you have one, otherwise ad-hoc. With ad-hoc signing macOS may ask for Screen Recording permission again after each build.
 
 ```sh
 swift test                           # unit tests
-scripts/release.sh 0.2.0             # dist/Chalk-0.2.0.zip; see the script for Developer ID signing and notarization
-swift scripts/generate-icon.swift    # regenerates Resources/Chalk.icns
+scripts/release.sh 0.3.0             # dist/Arrowclip-0.3.0.zip; see the script for Developer ID signing and notarization
+swift scripts/generate-icon.swift    # regenerates Resources/Arrowclip.icns
 ```
 
-Pushing a tag such as `v0.2.0` runs the release workflow, which tests and packages both apps before publishing their ZIPs in one GitHub release.
+Pushing a tag such as `v0.3.0` runs the release workflow, which tests and packages both apps before publishing their ZIPs in one GitHub release. CI builds the Mac ZIP with an ad-hoc signature. To publish a notarized replacement and checksum, run `scripts/release.sh` with `DEVELOPER_ID` and `NOTARY_PROFILE`.
 
 ## License
 

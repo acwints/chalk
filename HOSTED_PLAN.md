@@ -1,13 +1,13 @@
-# Chalk Hosted
+# Arrowclip Hosted
 
 ## Product
 
-Price Chalk Hosted at **US$7.95 per workspace seat per month**. A solo creator can use a one-seat workspace. The desktop recorder stays free, with local files, clipboard sharing and on-device macOS captions. The subscription pays for a shared video library, access controls and browser playback.
+Price Arrowclip Hosted at **US$7.95 per workspace seat per month**. A solo creator can use a one-seat workspace. The desktop recorder stays free, with local files, clipboard sharing and on-device macOS captions. The subscription pays for a shared video library, access controls and browser playback.
 
-- **Teams** record walkthroughs, feedback and demos with Chalk’s on-screen drawing, then share a link people can watch in a browser. Workspace recordings stay with the team when an uploader leaves.
+- **Teams** record walkthroughs, feedback and demos with Arrowclip’s on-screen drawing, then share a link people can watch in a browser. Workspace recordings stay with the team when an uploader leaves.
 - **Creators** see captions while recording on macOS and leave with a captioned MP4 they can post. Give them timed SRT and WebVTT exports for editors and platforms, plus a hosted video link when a file is inconvenient.
 
-Loom lists Business at $18 per user per month. It offers captions and SRT downloads, and its downloaded MP4 excludes closed captions. Tella supports both burned-in captions and caption-file export. The product hypothesis is that Chalk can win on a shorter workflow from recording with live, on-device captions to a ready-to-post file or a team link. [Loom pricing](https://www.loom.com/pricing), [Loom captions](https://support.atlassian.com/loom/docs/loom-video-transcription-and-closed-captions/), [Loom MP4 downloads](https://support.atlassian.com/loom/docs/download-your-loom-video/), [Tella caption exports](https://www.tella.com/edit-with-ai/add-captions-to-video)
+Loom lists Business at $18 per user per month. It offers captions and SRT downloads, and its downloaded MP4 excludes closed captions. Tella supports both burned-in captions and caption-file export. The product hypothesis is that Arrowclip can win on a shorter workflow from recording with live, on-device captions to a ready-to-post file or a team link. [Loom pricing](https://www.loom.com/pricing), [Loom captions](https://support.atlassian.com/loom/docs/loom-video-transcription-and-closed-captions/), [Loom MP4 downloads](https://support.atlassian.com/loom/docs/download-your-loom-video/), [Tella caption exports](https://www.tella.com/edit-with-ai/add-captions-to-video)
 
 ## Workspace and billing
 
@@ -37,8 +37,8 @@ Use Stripe Checkout and the Stripe billing portal. Apply verified subscription e
 | Creator workflow | Save timed captions from macOS speech recognition, add SRT and WebVTT exports, and preview the captioned file and share page | Check cue alignment against recorded audio after starting and stopping, including silence, final words and recordings with captions unavailable. Import SRT into an editor and test WebVTT in the player |
 | Paid launch | $7.95 seat subscription, checkout, billing portal, subscription state, seat changes, and data retention controls | In payment test mode, verify one and five seats, duplicate and out-of-order payment events, failed payment, seat removal, cancellation, export and reactivation. Test local recording and clipboard sharing while offline |
 
-Serve the public site and workspace app on Vercel. Run the Chalk API, Postgres, and a private object storage bucket on Railway. Better Auth verifies email codes through the configured mail sender. The API authorizes uploads and playback, and video bytes flow directly between the browser and the bucket. [Deployment setup](hosted/README.md#deploy-on-railway-and-vercel)
+Serve the public site and workspace app on Vercel. Run the Arrowclip API, Postgres, and a private object storage bucket on Railway. Better Auth verifies email codes through the configured mail sender. The API authorizes uploads and playback, and video bytes flow directly between the browser and the bucket. [Deployment setup](hosted/README.md#deploy-on-railway-and-vercel)
 
-Start the pilot with 5 GiB of storage per workspace and a 250 MiB limit per video. Chalk’s configured macOS bitrate is roughly 42 MB per minute with audio, or about six minutes per file at that limit. Measure upload success, time from stop to first successful share, storage and playback cost per seat, repeat workspace sharing and caption exports with pilot teams and creators before setting paid limits. [ScreenRecorder.swift](Sources/Chalk/ScreenRecorder.swift)
+Start the pilot with 5 GiB of storage per workspace and a 250 MiB limit per video. Arrowclip’s configured macOS bitrate is roughly 42 MB per minute with audio, or about six minutes per file at that limit. Measure upload success, time from stop to first successful share, storage and playback cost per seat, repeat workspace sharing and caption exports with pilot teams and creators before setting paid limits. [ScreenRecorder.swift](Sources/Chalk/ScreenRecorder.swift)
 
-After the beta, prioritize a desktop **Share to Chalk** action if selecting files in the browser slows repeat sharing. Prioritize caption correction and style controls if creators are taking the exported file through another editor for those changes. Windows can start with video uploads. Live caption support on Windows is a separate milestone.
+After the beta, prioritize a desktop **Share to Arrowclip** action if selecting files in the browser slows repeat sharing. Prioritize caption correction and style controls if creators are taking the exported file through another editor for those changes. Windows can start with video uploads. Live caption support on Windows is a separate milestone.

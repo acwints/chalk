@@ -11,7 +11,7 @@ function SignIn({ joining, onSignedIn }: { joining: boolean; onSignedIn: (user: 
   const [codeSent, setCodeSent] = useState(false)
 
   return <main className="auth-panel">
-    <h1>{joining ? 'Join a workspace' : 'Sign in to Chalk'}</h1>
+    <h1>{joining ? 'Join a workspace' : 'Sign in to Arrowclip'}</h1>
     <form className="stack" onSubmit={event => {
       event.preventDefault()
       const code = new FormData(event.currentTarget).get('code')

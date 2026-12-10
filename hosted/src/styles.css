@@ -101,24 +101,7 @@ input::file-selector-button {
   letter-spacing: -.035em;
   font-weight: 750;
 }
-.brand-mark {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  background: var(--accent);
-  border-radius: 8px;
-}
-.brand-mark::before {
-  content: "";
-  display: block;
-  position: absolute;
-  width: 16px;
-  height: 5px;
-  border-radius: 4px;
-  background: #f9f6e8;
-  inset: 11px 6px;
-  transform: rotate(-38deg);
-}
+.brand-mark { flex: none; }
 .brand-subtitle { color: var(--muted); font-size: .76rem; font-weight: 580; letter-spacing: 0; }
 .account { color: var(--muted); font-size: .875rem; justify-content: flex-end; }
 .account a, .account span { overflow-wrap: anywhere; }

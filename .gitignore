@@ -4,6 +4,6 @@ dist/
 .swiftpm/
 *.DS_Store
 DerivedData/
-Resources/Chalk.iconset/
+Resources/*.iconset/
 
 node_modules/

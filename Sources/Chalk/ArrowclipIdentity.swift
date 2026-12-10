@@ -1,19 +1,19 @@
 import AppKit
 
-/// Chalk's mark: a single hand-drawn chalk stroke. The same path is used for the app icon
+/// Arrowclip's hand-drawn arrow. The same path is used for the app icon
 /// (scripts/generate-icon.swift) and the menu bar icon.
-enum ChalkIdentity {
+enum ArrowclipIdentity {
     /// The stroke in a unit square, y pointing up.
     static func strokePath(in rect: CGRect) -> CGPath {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
         }
         let path = CGMutablePath()
-        path.move(to: p(0.08, 0.26))
-        path.addCurve(to: p(0.60, 0.60), control1: p(0.30, 0.28), control2: p(0.54, 0.40))
-        path.addCurve(to: p(0.44, 0.82), control1: p(0.66, 0.78), control2: p(0.54, 0.88))
-        path.addCurve(to: p(0.50, 0.40), control1: p(0.30, 0.74), control2: p(0.34, 0.46))
-        path.addCurve(to: p(0.92, 0.48), control1: p(0.64, 0.34), control2: p(0.80, 0.38))
+        path.move(to: p(0.14, 0.19))
+        path.addQuadCurve(to: p(0.82, 0.79), control: p(0.53, 0.29))
+        path.move(to: p(0.45, 0.77))
+        path.addLine(to: p(0.82, 0.79))
+        path.addLine(to: p(0.79, 0.42))
         return path
     }
 

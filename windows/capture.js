@@ -146,7 +146,7 @@ window.startChalk = async ({ microphone, webcam }) => {
     }
     const mic = await tryDevice(microphone, { audio: true }, 'microphone');
     if (microphone && !mic) {
-      throw new Error('Chalk couldn’t access the microphone. Check Windows microphone access or turn off Microphone in the tray.');
+      throw new Error('Arrowclip couldn’t access the microphone. Check Windows microphone access or turn off Microphone in the tray.');
     }
     const cam = await tryDevice(webcam, { video: { width: 640, height: 480 } }, 'webcam');
     if (cam) {

@@ -13,6 +13,14 @@ export const config = {
   installCommand: 'npm ci',
   buildCommand: 'npm run build',
   outputDirectory: 'dist',
+  redirects: [
+    {
+      source: '/:path*',
+      has: [{ type: 'host', value: 'chalk-rose.vercel.app' }],
+      destination: 'https://arrowclip.com/:path*',
+      permanent: true,
+    },
+  ],
   rewrites: [
     { source: '/app', destination: '/app/index.html' },
     { source: '/app/', destination: '/app/index.html' },

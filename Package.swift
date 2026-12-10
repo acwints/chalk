@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Chalk",
+    name: "Arrowclip",
     platforms: [.macOS("15.0")],
     targets: [
         .target(name: "ChalkCore", path: "Sources/ChalkCore"),
-        .executableTarget(name: "Chalk", dependencies: ["ChalkCore"], path: "Sources/Chalk"),
+        .executableTarget(name: "Arrowclip", dependencies: ["ChalkCore"], path: "Sources/Chalk"),
         .testTarget(name: "ChalkCoreTests", dependencies: ["ChalkCore"], path: "Tests/ChalkCoreTests"),
     ]
 )

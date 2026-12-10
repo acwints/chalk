@@ -33,7 +33,7 @@ final class LiveTranscriber {
             guard granted, !Task.isCancelled else {
                 self.isRunning = false
                 if !granted {
-                    self.onStatus?("Grant Microphone access to Chalk in System Settings")
+                    self.onStatus?("Grant Microphone access to Arrowclip in System Settings")
                     Log.write("captions: microphone permission denied")
                 }
                 return
@@ -129,7 +129,7 @@ final class LiveTranscriber {
     private func runSFSpeechRecognizer() async throws {
         guard await Self.requestSpeechRecognitionAccess() else {
             throw NSError(domain: "Chalk.LiveTranscriber", code: 10, userInfo: [
-                NSLocalizedDescriptionKey: "Grant Speech Recognition access to Chalk in System Settings"
+                NSLocalizedDescriptionKey: "Grant Speech Recognition access to Arrowclip in System Settings"
             ])
         }
         guard let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),

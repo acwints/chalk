@@ -19,9 +19,9 @@ let drawingShortcut = false;
 
 function notify(body) {
   if (process.platform === 'win32' && tray) {
-    tray.displayBalloon({ title: 'Chalk', content: body });
+    tray.displayBalloon({ title: 'Arrowclip', content: body });
   } else {
-    dialog.showErrorBox('Chalk', body);
+    dialog.showErrorBox('Arrowclip', body);
   }
 }
 
@@ -45,7 +45,7 @@ function updateTray() {
     recording: 'Stop recording',
     stopping: 'Saving recording…',
   }[active?.phase] ?? 'Start recording';
-  tray.setToolTip(active ? 'Chalk · ' + label : 'Chalk');
+  tray.setToolTip(active ? 'Arrowclip · ' + label : 'Arrowclip');
   tray.setContextMenu(Menu.buildFromTemplate([
     {
       label,
@@ -81,7 +81,7 @@ function updateTray() {
       click: () => copyFile(latest.audio).catch(report) },
     { label: 'Open Recordings Folder', click: () => openRecordings().catch(report) },
     { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
+    { label: 'Quit Arrowclip', click: () => app.quit() },
   ]));
 }
 
@@ -259,8 +259,8 @@ async function setup() {
     }
   });
 
-  const iconPath = app.isPackaged ? join(process.resourcesPath, 'chalk-icon.png')
-    : join(__dirname, '..', 'design', 'chalk-icon.png');
+  const iconPath = app.isPackaged ? join(process.resourcesPath, 'arrowclip-icon.png')
+    : join(__dirname, '..', 'design', 'arrowclip-icon.png');
   tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 32, height: 32 }));
   recordingShortcut = globalShortcut.register(shortcuts.recording, toggleRecording);
   drawingShortcut = globalShortcut.register(shortcuts.drawing, toggleDrawing);
@@ -271,6 +271,7 @@ async function setup() {
 }
 
 if (app.requestSingleInstanceLock()) {
+  // Electron uses this name to locate existing local data.
   app.setName('Chalk');
   app.setAppUserModelId('io.github.acwints.chalk');
   app.on('window-all-closed', () => {});

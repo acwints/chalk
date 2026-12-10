@@ -8,8 +8,8 @@ function signInMailer(origin) {
   const resendKey = process.env.RESEND_API_KEY
 
   return async (email, otp) => {
-    const subject = 'Your Chalk sign-in code'
-    const text = `Your Chalk sign-in code is ${otp}. It expires in 10 minutes.`
+    const subject = 'Your Arrowclip sign-in code'
+    const text = `Your Arrowclip sign-in code is ${otp}. It expires in 10 minutes.`
     if (!mailpit && (!from || !resendKey)) {
       throw new APIError('SERVICE_UNAVAILABLE', { message: 'Email sign-in is temporarily unavailable.' })
     }
@@ -21,7 +21,7 @@ function signInMailer(origin) {
         ...request,
         headers,
         body: JSON.stringify({
-          From: { Email: from || 'chalk@example.test' },
+          From: { Email: from || 'arrowclip@example.test' },
           To: [{ Email: email }],
           Subject: subject,
           Text: text,
@@ -33,7 +33,7 @@ function signInMailer(origin) {
         body: JSON.stringify({ from, to: [email], subject, text }),
       })
     if (!response.ok) {
-      console.error('Chalk sign-in email delivery failed', response.status)
+      console.error('Arrowclip sign-in email delivery failed', response.status)
       throw new APIError('SERVICE_UNAVAILABLE', { message: 'Could not email a sign-in code. Try again.' })
     }
     await response.body?.cancel()
@@ -50,7 +50,7 @@ export function createAuth(pool, origin) {
   const sendCode = signInMailer(origin)
 
   return betterAuth({
-    appName: 'Chalk',
+    appName: 'Arrowclip',
     baseURL: origin.origin,
     secret,
     database: pool,

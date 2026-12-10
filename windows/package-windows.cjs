@@ -10,13 +10,14 @@ async function main() {
   await packager({
     dir: __dirname,
     out: join(root, 'dist'),
-    name: 'Chalk',
+    name: 'Arrowclip',
     platform: 'win32',
     arch: 'x64',
     appVersion: version,
     asar: true,
     overwrite: true,
-    extraResource: [join(root, 'design', 'chalk-icon.png'), join(root, 'LICENSE')],
+    icon: join(root, 'design', 'arrowclip-icon.ico'),
+    extraResource: [join(root, 'design', 'arrowclip-icon.png'), join(root, 'LICENSE')],
     ignore: [/\.test\.cjs$/, /\/smoke\.cjs$/, /\/package-windows\.cjs$/, /\/package-lock\.json$/],
   });
 }

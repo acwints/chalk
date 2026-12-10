@@ -21,7 +21,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/Chalk-*
+          path: dist/Arrowclip-*
           if-no-files-found: error
 
   windows:
@@ -42,17 +42,17 @@ jobs:
           $version = $env:GITHUB_REF_NAME.Substring(1)
           npm --prefix windows run package -- $version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $name = "Chalk-$version-windows-x64.zip"
+          $name = "Arrowclip-$version-windows-x64.zip"
           $zip = "dist/$name"
-          Compress-Archive -Path dist/Chalk-win32-x64 -DestinationPath $zip
+          Compress-Archive -Path dist/Arrowclip-win32-x64 -DestinationPath $zip
           $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $name" | Set-Content -Encoding ascii "$zip.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
-            dist/Chalk-*-windows-x64.zip
-            dist/Chalk-*-windows-x64.zip.sha256
+            dist/Arrowclip-*-windows-x64.zip
+            dist/Arrowclip-*-windows-x64.zip.sha256
           if-no-files-found: error
 
   publish:
@@ -70,5 +70,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/Chalk-*.zip dist/Chalk-*.zip.sha256 \
-            --title "Chalk ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/Arrowclip-*.zip dist/Arrowclip-*.zip.sha256 \
+            --title "Arrowclip ${GITHUB_REF_NAME#v}" --generate-notes

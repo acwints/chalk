@@ -12,7 +12,7 @@ const mailpit = 'http://127.0.0.1:55434'
 const bucket = 'http://127.0.0.1:55436'
 const mib = 1024 * 1024
 const runId = randomUUID()
-assert.ok(api === app || api === 'http://127.0.0.1:55439', 'Smoke tests require the local Chalk API or Vite proxy.')
+assert.ok(api === app || api === 'http://127.0.0.1:55439', 'Smoke tests require the local Arrowclip API or Vite proxy.')
 
 function request(input, options) {
   const url = new URL(input)
@@ -62,14 +62,14 @@ async function mail(path) {
 
 async function signIn(role) {
   const call = client()
-  const email = `chalk-${role}-${runId}@example.com`
+  const email = `arrowclip-${role}-${runId}@example.com`
   await expect(post(call, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }), 200, `Send ${role} code`)
   for (let attempt = 0; attempt < 60; attempt++) {
     const { messages } = await mail('messages')
     const message = messages.find(({ To }) => To?.some(({ Address }) => Address === email))
     if (message) {
       const { Text } = await mail(`message/${encodeURIComponent(message.ID)}`)
-      const otp = Text?.match(/Your Chalk sign-in code is (\d{6})\b/)?.[1]
+      const otp = Text?.match(/Your Arrowclip sign-in code is (\d{6})\b/)?.[1]
       assert.ok(otp, `Mailpit delivered an unexpected ${role} code template.`)
       const { user } = await expect(post(call, '/api/auth/sign-in/email-otp', { email, otp }), 200, `Sign in ${role}`)
       assert.ok(user.emailVerified, `Verify ${role} email during sign-in`)
@@ -118,7 +118,7 @@ async function smoke(video) {
   const member = await signIn('member')
   const outsider = await signIn('outsider')
   const guest = client()
-  const workspace = await expect(post(owner.call, '/api/workspaces', { name: `Chalk smoke ${runId}` }), 201, 'Create workspace')
+  const workspace = await expect(post(owner.call, '/api/workspaces', { name: `Arrowclip smoke ${runId}` }), 201, 'Create workspace')
   const otherWorkspace = await expect(post(outsider.call, '/api/workspaces', { name: `Other ${runId}` }), 201, 'Create a separate workspace')
   assert.notEqual(workspace, otherWorkspace)
 
@@ -143,7 +143,7 @@ async function smoke(video) {
 
   const usage = () => expect(owner.call(`${base}/storage`), 200, 'Read workspace storage usage')
   assert.deepEqual(await usage(), { used_bytes: 0, limit_bytes: 5 * 1024 * mib })
-  const title = 'Chalk smoke video'
+  const title = 'Arrowclip smoke video'
   const transcript = 'This is the smoke test transcript.'
   const metadata = { title, transcript, contentType: 'video/mp4', byteSize: video.length }
   await expect(post(outsider.call, `${base}/recordings`, metadata), 404, 'Reject cross-workspace reservation')
@@ -227,7 +227,7 @@ async function smoke(video) {
 }
 
 // Run this script inside the shared heavy-build slot on the local Mac.
-const folder = await mkdtemp(join(tmpdir(), 'chalk-hosted-smoke-'))
+const folder = await mkdtemp(join(tmpdir(), 'arrowclip-hosted-smoke-'))
 try {
   const path = join(folder, 'smoke.mp4')
   execFileSync('ffmpeg', [
@@ -239,7 +239,7 @@ try {
   padding.writeUInt32BE(padding.length)
   padding.write('free', 4, 'ascii')
   await smoke(Buffer.concat([await readFile(path), padding]))
-  console.log('PASS: Chalk sign-in, invites, multipart resume, private playback, guest revocation, deletion, and storage usage.')
+  console.log('PASS: Arrowclip sign-in, invites, multipart resume, private playback, guest revocation, deletion, and storage usage.')
 } finally {
   await rm(folder, { recursive: true, force: true })
 }

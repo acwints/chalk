@@ -1,21 +1,21 @@
 #!/bin/bash
-# Builds Chalk.app and installs it to ~/Applications (or INSTALL_DIR).
+# Builds Arrowclip.app and installs it to ~/Applications (or INSTALL_DIR).
 #   BUNDLE_ID     override CFBundleIdentifier
 #   SIGN_IDENTITY codesign identity (default: first Apple Development certificate, else ad-hoc "-")
-#   INSTALL_DIR   install destination (default: ~/Applications); SKIP_INSTALL=1 only builds build/Chalk.app
+#   INSTALL_DIR   install destination (default: ~/Applications); SKIP_INSTALL=1 only builds build/Arrowclip.app
 set -euo pipefail
 cd "$(dirname "$0")"
 
 swift build -c release
 
 # Stage and sign outside iCloud-synced folders so FileProvider extended attributes never break codesign.
-STAGE=$(mktemp -d /tmp/chalk-build.XXXXXX)
+STAGE=$(mktemp -d /tmp/arrowclip-build.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
-APP="$STAGE/Chalk.app"
+APP="$STAGE/Arrowclip.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp Resources/Chalk.icns "$APP/Contents/Resources/Chalk.icns"
+cp Resources/Arrowclip.icns "$APP/Contents/Resources/Arrowclip.icns"
 cp Resources/Presets/*.png "$APP/Contents/Resources/"
-cp .build/release/Chalk "$APP/Contents/MacOS/Chalk"
+cp .build/release/Arrowclip "$APP/Contents/MacOS/Arrowclip"
 cp Info.plist "$APP/Contents/Info.plist"
 
 if [[ -n "${BUNDLE_ID:-}" ]]; then
@@ -32,17 +32,17 @@ codesign --force --sign "${SIGN_IDENTITY:--}" "$APP"
 
 if [[ "${SKIP_INSTALL:-0}" == "1" ]]; then
   # Only release builds keep a copy in the repo; replacing it repeatedly inside an iCloud-synced
-  # folder leaves "Chalk 2.app"-style duplicates that macOS then lists in Privacy settings.
+  # folder leaves "Arrowclip 2.app"-style duplicates that macOS then lists in Privacy settings.
   mkdir -p build
-  rm -rf build/Chalk.app
-  ditto "$APP" build/Chalk.app
-  echo "Built build/Chalk.app (signed: ${SIGN_IDENTITY:-ad-hoc})"
+  rm -rf build/Arrowclip.app
+  ditto "$APP" build/Arrowclip.app
+  echo "Built build/Arrowclip.app (signed: ${SIGN_IDENTITY:-ad-hoc})"
   exit 0
 fi
 
 DEST="${INSTALL_DIR:-$HOME/Applications}"
 mkdir -p "$DEST"
-pkill -x Chalk 2>/dev/null || true
-rm -rf "$DEST/Chalk.app"
-ditto "$APP" "$DEST/Chalk.app"
-echo "Installed $DEST/Chalk.app (signed: ${SIGN_IDENTITY:-ad-hoc})"
+pkill -x Arrowclip 2>/dev/null || true
+rm -rf "$DEST/Arrowclip.app"
+ditto "$APP" "$DEST/Arrowclip.app"
+echo "Installed $DEST/Arrowclip.app (signed: ${SIGN_IDENTITY:-ad-hoc})"

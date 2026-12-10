@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds a distributable dist/Chalk-<version>.zip.
+# Builds a distributable dist/Arrowclip-<version>.zip.
 #
-#   scripts/release.sh 0.2.0
+#   scripts/release.sh 0.3.0
 #
 # Signing:
 #   DEVELOPER_ID   "Developer ID Application: Name (TEAMID)". Signs with the hardened runtime.
@@ -15,7 +15,11 @@ BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD)}"
 
 SKIP_INSTALL=1 SIGN_IDENTITY=- ./build.sh
 
-APP=build/Chalk.app
+# Sign and package outside the checkout so synced folders cannot add Finder attributes.
+STAGE=$(mktemp -d /tmp/arrowclip-release.XXXXXX)
+trap 'rm -rf "$STAGE"' EXIT
+APP="$STAGE/Arrowclip.app"
+ditto --norsrc build/Arrowclip.app "$APP"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
 
@@ -27,7 +31,7 @@ fi
 codesign --verify --strict "$APP"
 
 mkdir -p dist
-ZIP="dist/Chalk-$VERSION.zip"
+ZIP="dist/Arrowclip-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 

@@ -87,7 +87,7 @@ async function smoke() {
 }
 
 const deadline = setTimeout(() => {
-  console.error('Chalk smoke test timed out.');
+  console.error('Arrowclip smoke test timed out.');
   app.exit(1);
 }, 25_000);
 

@@ -24,9 +24,9 @@ export function useAction() {
 }
 
 export function Brand() {
-  return <a className="brand" href="/" aria-label="Chalk home">
-    <span className="brand-mark" aria-hidden="true" />
-    Chalk <span className="brand-subtitle">Hosted</span>
+  return <a className="brand" href="/" aria-label="Arrowclip home">
+    <img className="brand-mark" src="/arrowclip-icon.png" width="28" height="28" alt="" />
+    Arrowclip <span className="brand-subtitle">Hosted</span>
   </a>
 }
 

@@ -1,19 +1,19 @@
-// Generates Resources/Chalk.icns and design/chalk-icon.png.
+// Generates the app icons for macOS and Windows.
 //   swift scripts/generate-icon.swift
 import AppKit
 import CoreGraphics
 
-/// Same stroke as `ChalkIdentity.strokePath` in the app.
+/// Same stroke as `ArrowclipIdentity.strokePath` in the app.
 func strokePath(in rect: CGRect) -> CGPath {
     func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
         CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
     }
     let path = CGMutablePath()
-    path.move(to: p(0.08, 0.26))
-    path.addCurve(to: p(0.60, 0.60), control1: p(0.30, 0.28), control2: p(0.54, 0.40))
-    path.addCurve(to: p(0.44, 0.82), control1: p(0.66, 0.78), control2: p(0.54, 0.88))
-    path.addCurve(to: p(0.50, 0.40), control1: p(0.30, 0.74), control2: p(0.34, 0.46))
-    path.addCurve(to: p(0.92, 0.48), control1: p(0.64, 0.34), control2: p(0.80, 0.38))
+    path.move(to: p(0.14, 0.19))
+    path.addQuadCurve(to: p(0.82, 0.79), control: p(0.53, 0.29))
+    path.move(to: p(0.45, 0.77))
+    path.addLine(to: p(0.82, 0.79))
+    path.addLine(to: p(0.79, 0.42))
     return path
 }
 
@@ -43,7 +43,7 @@ func render(_ px: Int) -> CGImage {
     ] as CFArray, locations: [0, 1])!
     ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: tile.maxY), end: CGPoint(x: 0, y: tile.minY), options: [])
 
-    // Chalk stroke: a few passes with slight offsets so the edge looks dusty.
+    // Offset passes give the edge a hand-drawn texture.
     let strokeRect = tile.insetBy(dx: tile.width * 0.08, dy: tile.height * 0.12)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
@@ -64,7 +64,7 @@ func render(_ px: Int) -> CGImage {
         ctx.strokePath()
         ctx.restoreGState()
     }
-    // Chalk dust.
+    // Paper-like grain.
     for _ in 0..<(px / 6) {
         let x = tile.minX + (rand() + 0.5) * tile.width
         let y = tile.minY + (rand() + 0.5) * tile.height * 0.4
@@ -80,8 +80,32 @@ func png(_ image: CGImage) -> Data {
     NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
 }
 
+func windowsIcon() -> Data {
+    let sizes = [16, 32, 48, 256]
+    let images = sizes.map { png(render($0)) }
+    var data = Data()
+    func appendLittleEndian<T: FixedWidthInteger>(_ value: T) {
+        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+    }
+    appendLittleEndian(UInt16(0))
+    appendLittleEndian(UInt16(1))
+    appendLittleEndian(UInt16(sizes.count))
+    var offset = 6 + 16 * sizes.count
+    for (size, image) in zip(sizes, images) {
+        let side = UInt8(truncatingIfNeeded: size) // ICO stores 256px as zero.
+        data.append(contentsOf: [side, side, 0, 0])
+        appendLittleEndian(UInt16(1))
+        appendLittleEndian(UInt16(32))
+        appendLittleEndian(UInt32(image.count))
+        appendLittleEndian(UInt32(offset))
+        offset += image.count
+    }
+    for image in images { data.append(image) }
+    return data
+}
+
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-let iconset = root.appendingPathComponent("Resources/Chalk.iconset")
+let iconset = root.appendingPathComponent("Resources/Arrowclip.iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 for points in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {
@@ -90,11 +114,13 @@ for points in [16, 32, 128, 256, 512] {
     }
 }
 try FileManager.default.createDirectory(at: root.appendingPathComponent("design"), withIntermediateDirectories: true)
-try png(render(1024)).write(to: root.appendingPathComponent("design/chalk-icon.png"))
+try png(render(1024)).write(to: root.appendingPathComponent("design/arrowclip-icon.png"))
+try windowsIcon().write(to: root.appendingPathComponent("design/arrowclip-icon.ico"))
 
 let iconutil = Process()
 iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-iconutil.arguments = ["-c", "icns", iconset.path, "-o", root.appendingPathComponent("Resources/Chalk.icns").path]
+iconutil.arguments = ["-c", "icns", iconset.path, "-o", root.appendingPathComponent("Resources/Arrowclip.icns").path]
 try iconutil.run()
 iconutil.waitUntilExit()
-print("Wrote Resources/Chalk.icns")
+guard iconutil.terminationStatus == 0 else { exit(iconutil.terminationStatus) }
+print("Wrote Arrowclip app icons")

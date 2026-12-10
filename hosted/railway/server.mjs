@@ -46,7 +46,7 @@ function appOrigin() {
     throw new Error('BETTER_AUTH_URL must use HTTPS outside localhost.')
   }
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('BETTER_AUTH_URL must be the public origin of Chalk.')
+    throw new Error('BETTER_AUTH_URL must be the public origin of Arrowclip.')
   }
   return url
 }
@@ -90,7 +90,7 @@ function createApp({ pool, storage, origin }) {
   app.onError((error, c) => {
     if (error instanceof HTTPException) return c.json({ error: error.message }, error.status)
     if (error instanceof SyntaxError) return c.json({ error: 'Invalid request data.' }, 400)
-    console.error('Chalk request failed', error.name)
+    console.error('Arrowclip request failed', error.name)
     return c.json({ error: 'Something went wrong. Try again.' }, 500)
   })
   return app
@@ -99,7 +99,7 @@ function createApp({ pool, storage, origin }) {
 const mode = process.env.CHALK_SERVICE_MODE || 'api'
 if (mode !== 'api' && mode !== 'cleanup') throw new Error('Invalid CHALK_SERVICE_MODE.')
 const pool = new pg.Pool({ connectionString: required('DATABASE_URL'), connectionTimeoutMillis: 5_000 })
-pool.on('error', () => console.error('Chalk database connection closed unexpectedly'))
+pool.on('error', () => console.error('Arrowclip database connection closed unexpectedly'))
 const storage = {
   client: new S3Client({
     endpoint: required('S3_ENDPOINT'),
@@ -120,7 +120,7 @@ await migrate(pool)
 if (mode === 'cleanup') {
   try {
     const removed = await cleanupRecordings({ pool, storage })
-    console.log('Chalk recording cleanup complete:', removed)
+    console.log('Arrowclip recording cleanup complete:', removed)
   } finally {
     storage.client.destroy()
     await pool.end()
@@ -138,8 +138,8 @@ if (mode === 'cleanup') {
     const scheduleCleanup = () => {
       cleanupTimer = setTimeout(() => {
         cleanupJob = cleanupRecordings({ pool, storage }).then(({ failed }) => {
-          if (failed) console.error('Chalk recording cleanup will retry:', failed)
-        }).catch(() => console.error('Chalk recording cleanup failed')).finally(() => {
+          if (failed) console.error('Arrowclip recording cleanup will retry:', failed)
+        }).catch(() => console.error('Arrowclip recording cleanup failed')).finally(() => {
           if (!stopping) scheduleCleanup()
         })
       }, 15 * 60_000)
