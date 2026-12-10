@@ -167,6 +167,9 @@ input::file-selector-button {
 .empty { padding: 22px 0; color: var(--muted); border-block-start: 1px solid var(--line); }
 .upload-form { width: min(100%, 560px); }
 progress { width: 100%; accent-color: var(--accent); }
+.workspace-storage { max-width: 260px; color: var(--muted); font-size: .875rem; }
+.workspace-storage .row { justify-content: space-between; }
+.workspace-storage progress { display: block; height: 6px; margin-top: 5px; }
 
 .recording-list { background: var(--paper); border-radius: 12px; box-shadow: var(--shadow); }
 .recording-list li + li { border-top: 1px solid var(--line); }

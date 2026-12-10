@@ -163,9 +163,12 @@ select is_empty(
         select id from changed$$,
     'uploader cannot overwrite the uploaded video'
 );
-select throws_ok(
-    $$select delete_recording(current_setting('chalk_test.member_recording')::uuid)$$,
-    '22023', 'Remove the video from storage first.', 'database deletion requires file deletion first'
+set local storage.allow_delete_query = 'true';
+set local storage.operation = 'storage.object.delete_many';
+select is_empty(
+    $$with removed as (delete from storage.objects where bucket_id = 'recordings'
+        and name = current_setting('chalk_test.member_path') returning id) select id from removed$$,
+    'an uploader cannot bypass the recording cleanup worker'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
@@ -329,13 +332,17 @@ select is_empty(
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 set local storage.operation = 'storage.object.delete_many';
-select results_eq(
+select is_empty(
     $$with removed as (delete from storage.objects where bucket_id = 'recordings'
         and name = current_setting('chalk_test.member_path') returning name) select name from removed$$,
-    $$select current_setting('chalk_test.member_path')$$, 'owner may remove a workspace video uploaded by another member'
+    'an owner cannot bypass the recording cleanup worker'
 );
 select lives_ok($$select delete_recording(current_setting('chalk_test.member_recording')::uuid)$$,
-    'owner can delete recording metadata after storage removal');
+    'owner can immediately hide a recording uploaded by another member');
+select is_empty(
+    $$select id from recordings where id = current_setting('chalk_test.member_recording')::uuid$$,
+    'deleted recording is unavailable before the cleanup sweep'
+);
 select lives_ok($$select delete_recording(current_setting('chalk_test.member_recording')::uuid)$$,
     'deletion can safely be retried');
 

@@ -22,11 +22,13 @@ for (const file of ['.env.local', '.env']) {
 
 const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
 assert.ok(key, 'Set VITE_SUPABASE_PUBLISHABLE_KEY to the local Supabase publishable key.')
+const playback = new URL(process.env.CHALK_SMOKE_API_URL || api)
+assert.ok(playback.protocol === 'http:' && playback.hostname === '127.0.0.1', 'Playback smoke testing requires a loopback HTTP URL.')
 
 function request(input, options) {
   const address = input instanceof Request ? input.url : input
   const url = new URL(address)
-  assert.ok(url.origin === api || url.origin === mailpit, 'Smoke test requests must stay on local Supabase or Mailpit.')
+  assert.ok([api, mailpit, playback.origin].includes(url.origin), 'Smoke test requests must stay on local services.')
   return fetch(input, { ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000) })
 }
 
@@ -106,7 +108,7 @@ async function uploadVideo(accessToken, path, video) {
 function viewRecording(payload, accessToken) {
   const headers = { apikey: key, 'Content-Type': 'application/json' }
   if (accessToken) headers.authorization = `Bearer ${accessToken}`
-  return request(`${api}/functions/v1/view-recording`, {
+  return request(new URL('/functions/v1/view-recording', playback), {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -136,6 +138,8 @@ async function smoke(video) {
   assert.ok(workspace !== otherWorkspace, 'Expected separate workspaces.')
 
   const workspaceArg = { p_workspace_id: workspace }
+  const workspaceUsage = () => owner.session.rpc('workspace_storage_usage', workspaceArg).single()
+  assert.equal(value(await workspaceUsage(), 'Read empty workspace storage').used_bytes, 0)
   const inviteArgs = { ...workspaceArg, p_email: member.email.toUpperCase() }
   const invite = value(await owner.session.rpc('create_workspace_invite', inviteArgs), 'Create invite')
   const inviteArg = { p_token: invite }
@@ -166,6 +170,7 @@ async function smoke(video) {
   await uploadVideo(owner.accessToken, path, video)
   await denied(member.session.rpc('finish_recording', recordingArg), 'Finalization by a different member', '42501')
   value(await owner.session.rpc('finish_recording', recordingArg), 'Finalize recording')
+  assert.equal(value(await workspaceUsage(), 'Read finalized workspace storage').stored_bytes, video.length)
   assert.deepEqual(value(await recordQuery(member.session), 'Read shared workspace recording'), [{ status: 'ready' }])
   assert.deepEqual(value(await recordQuery(outsider.session), 'Check outsider recording visibility'), [])
   await denied(recordQuery(anonymous), 'Anonymous recording metadata access', '42501')
@@ -199,10 +204,11 @@ async function smoke(video) {
 
   value(await owner.session.rpc('revoke_recording_link', recordingArg), 'Revoke guest link')
   assert.equal((await viewRecording({ token })).status, 404, 'Revoked link should no longer resolve')
-  await denied(owner.session.rpc('delete_recording', recordingArg), 'Metadata deletion while media exists', '22023')
-  value(await bucket(owner.session).remove([path]), 'Remove video from storage')
+  await denied(outsider.session.rpc('delete_recording', recordingArg), 'Cross-workspace removal', '42501')
   value(await owner.session.rpc('delete_recording', recordingArg), 'Delete recording')
   assert.deepEqual(value(await recordQuery(owner.session), 'Check deleted recording'), [])
+  assert.equal((await viewRecording(privateView, owner.accessToken)).status, 404, 'Deleted recording cannot authorize playback')
+  assert.equal(value(await workspaceUsage(), 'Read storage pending cleanup').reserved_bytes, video.length)
   await denied(bucket(owner.session).download(path), 'Read deleted video')
 }
 

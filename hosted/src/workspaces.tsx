@@ -127,7 +127,7 @@ export function Workspaces({ user, invite }: { user: User; invite: string | null
         setLoadError('')
         setLoadAttempt(current => current + 1)
       })}>Accept invite</button>
-      <a href="/">Cancel</a>
+      <a href="/app/">Cancel</a>
     </div>
     <ErrorMessage>{join.error}</ErrorMessage>
   </main>

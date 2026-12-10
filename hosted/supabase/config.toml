@@ -44,5 +44,8 @@ inspector_port = 55435
 [functions.view-recording]
 verify_jwt = false
 
+[functions.cleanup-recordings]
+verify_jwt = false
+
 [analytics]
 enabled = false

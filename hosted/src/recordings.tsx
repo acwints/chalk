@@ -8,14 +8,24 @@ import { CopyLink, ErrorMessage, Player, useAction } from './ui'
 const fields = 'id, workspace_id, created_by, title, status, created_at, content_type, byte_size, has_share_link'
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const mimeTypes = new Map([['mp4', 'video/mp4'], ['webm', 'video/webm']])
+const storageNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
+const mib = 1024 ** 2
+const gib = 1024 ** 3
+
+type StorageUsage = { used_bytes: number; limit_bytes: number }
+
+function formatStorage(bytes: number) {
+  return bytes >= gib
+    ? `${storageNumber.format(bytes / gib)} GiB`
+    : `${storageNumber.format(bytes / mib)} MiB`
+}
 
 async function finishUpload(id: string) {
   value(await client().rpc('finish_recording', { p_recording_id: id }))
 }
 
-async function deleteUpload(recording: Pick<Recording, 'id' | 'workspace_id'>) {
-  value(await bucket().remove([objectPath(recording)]))
-  value(await client().rpc('delete_recording', { p_recording_id: recording.id }))
+async function deleteRecording(id: string) {
+  value(await client().rpc('delete_recording', { p_recording_id: id }))
 }
 
 function UploadForm({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
@@ -82,7 +92,7 @@ function UploadForm({ workspaceId, onDone }: { workspaceId: string; onDone: () =
     <div className="row">
       <button className="primary" disabled={action.busy}>{action.busy ? 'Uploading…' : draftId ? 'Retry upload' : 'Upload'}</button>
       <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
-        if (draft.current) await deleteUpload(draft.current.recording)
+        if (draft.current) await deleteRecording(draft.current.recording.id)
         onDone()
       })}>{draftId ? 'Discard upload' : 'Cancel'}</button>
     </div>
@@ -125,7 +135,7 @@ function RecordingDetail({ recording, canManage, close }: {
         <button className="danger" type="button" disabled={action.busy} onClick={() => {
           if (!window.confirm(`Delete “${recording.title}” from this workspace?`)) return
           void action.run(async () => {
-            await deleteUpload(recording)
+            await deleteRecording(recording.id)
             close()
           })
         }}>Delete</button>
@@ -160,6 +170,7 @@ function RecordingDetail({ recording, canManage, close }: {
 
 export function Library({ workspace, userId }: { workspace: Workspace; userId: string }) {
   const [recordings, setRecordings] = useState<LibraryRecording[]>()
+  const [usage, setUsage] = useState<StorageUsage>()
   const [open, setOpen] = useState<LibraryRecording>()
   const [showUpload, setShowUpload] = useState(false)
   const [error, setError] = useState('')
@@ -176,6 +187,11 @@ export function Library({ workspace, userId }: { workspace: Workspace; userId: s
         if (response.error) setError(response.error.message)
         else setRecordings(response.data as LibraryRecording[])
       })
+    client().rpc('workspace_storage_usage', { p_workspace_id: workspace.id })
+      .abortSignal(request.signal).maybeSingle().then(response => {
+        if (request.signal.aborted || response.error) return
+        setUsage((response.data as StorageUsage | null) ?? undefined)
+      })
     return () => request.abort()
   }, [workspace.id, attempt])
 
@@ -189,6 +205,13 @@ export function Library({ workspace, userId }: { workspace: Workspace; userId: s
       <h1>Recordings</h1>
       {!showUpload && <button className="primary" type="button" onClick={() => setShowUpload(true)}>Upload recording</button>}
     </div>
+    {usage && <div className="workspace-storage">
+      <div className="row">
+        <span>Storage</span>
+        <span>{formatStorage(usage.used_bytes)} of {formatStorage(usage.limit_bytes)}</span>
+      </div>
+      <progress value={usage.used_bytes} max={usage.limit_bytes} aria-label="Workspace storage used" />
+    </div>}
     {showUpload && <UploadForm workspaceId={workspace.id} onDone={() => {
       setShowUpload(false)
       reload()
@@ -218,7 +241,7 @@ export function Library({ workspace, userId }: { workspace: Workspace; userId: s
                 {canManage(recording) && <button type="button" disabled={action.busy} onClick={() => {
                   if (!window.confirm(`Discard upload for “${recording.title}”?`)) return
                   void action.run(async () => {
-                    await deleteUpload(recording)
+                    await deleteRecording(recording.id)
                     reload()
                   })
                 }}>Discard</button>}

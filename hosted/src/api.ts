@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 const storageUrl = import.meta.env.VITE_STORAGE_URL || supabaseUrl
+const playbackApi = import.meta.env.VITE_CHALK_API_URL || supabaseUrl
 export const supabase = supabaseUrl && publishableKey ? createClient(supabaseUrl, publishableKey) : null
 
 export const maxVideoBytes = 250 * 1024 * 1024
@@ -43,8 +44,7 @@ export function objectPath(recording: Pick<Recording, 'workspace_id' | 'id'>) {
 export const bucket = () => client().storage.from('recordings')
 
 export function linkFor(kind: 'join' | 'watch', token: string) {
-  const url = new URL(window.location.href)
-  url.search = ''
+  const url = new URL('/app/', window.location.origin)
   url.hash = `${kind}=${token}`
   return url.href
 }
@@ -57,7 +57,7 @@ async function accessToken() {
 }
 
 export async function loadRecording(target: { token: string } | { recordingId: string }, signal: AbortSignal): Promise<ViewerData> {
-  const endpoint = new URL('/functions/v1/view-recording', supabaseUrl)
+  const endpoint = new URL('/functions/v1/view-recording', playbackApi)
   const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: publishableKey }
   if ('recordingId' in target) headers.Authorization = `Bearer ${await accessToken()}`
   const response = await fetch(endpoint, {
