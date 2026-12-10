@@ -51,10 +51,11 @@ export function CopyLink({ url }: { url: string }) {
   </div>
 }
 
-export function Player({ videoUrl, transcript, refresh }: {
+export function Player({ videoUrl, transcript, refresh, onPlaying }: {
   videoUrl: string
   transcript: string | null
   refresh: () => void
+  onPlaying?: () => void
 }) {
   const position = useRef(0)
   const [playbackError, setPlaybackError] = useState(false)
@@ -65,6 +66,7 @@ export function Player({ videoUrl, transcript, refresh }: {
       playsInline
       preload="metadata"
       onError={() => setPlaybackError(true)}
+      onPlaying={onPlaying}
       onTimeUpdate={event => { position.current = event.currentTarget.currentTime }}
       onLoadedMetadata={event => {
         if (position.current) event.currentTarget.currentTime = position.current

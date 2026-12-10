@@ -25,7 +25,11 @@ node scripts/smoke.mjs
 CHALK_SMOKE_API_URL=http://127.0.0.1:5173 node scripts/smoke.mjs
 ```
 
-The smoke test uses FFmpeg and the local services to check real email-code sign-in, tenant permissions, interrupted multipart uploads, signed range playback, link revocation, and quota accounting.
+The smoke test uses FFmpeg and the local services to check real email-code sign-in, tenant permissions, interrupted multipart uploads, signed range playback, pilot activity, link revocation, and quota accounting.
+
+## Pilot activity
+
+Run [the read-only pilot query](railway/pilot-report.sql) in PostgreSQL to see when a workspace first had playback start through an unlisted link and whether it shared another recording within the following seven days. Loading the page or authorizing a video URL does not count as playback. The signal excludes a signed-in uploader previewing their own link. It cannot distinguish an anonymous uploader preview from another viewer. Only first timestamps are stored, with no visitor identifiers. Deleting the recording removes its metrics, and shares from before this pilot have no historical share timestamp.
 
 ## Deploy on Railway and Vercel
 

@@ -5,11 +5,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import pg from 'pg'
 
 const app = 'http://127.0.0.1:5173'
 const api = process.env.CHALK_SMOKE_API_URL || 'http://127.0.0.1:55439'
 const mailpit = 'http://127.0.0.1:55434'
 const bucket = 'http://127.0.0.1:55436'
+const db = new pg.Pool({ connectionString: 'postgresql://chalk:chalk-local@127.0.0.1:55432/chalk' })
 const mib = 1024 * 1024
 const runId = randomUUID()
 assert.ok(api === app || api === 'http://127.0.0.1:55439', 'Smoke tests require the local Arrowclip API or Vite proxy.')
@@ -209,8 +211,46 @@ async function smoke(video) {
   await expectPlayback(member.call, view, privateTarget, title, transcript, video)
   await expect(post(member.call, `${recording}/share`), 404, 'Members cannot share another member’s recording')
 
-  const link = await expect(post(owner.call, `${recording}/share`), 200, 'Create guest viewing link')
+  const activity = async () => (await db.query(
+    'SELECT first_shared_at, first_guest_played_at FROM recordings WHERE id = $1', [id],
+  )).rows[0]
+  const firstLink = await expect(post(owner.call, `${recording}/share`), 200, 'Create guest viewing link')
+  const linkCreated = await activity()
+  assert.ok(linkCreated.first_shared_at instanceof Date)
+  const link = await expect(post(owner.call, `${recording}/share`), 200, 'Replace guest viewing link')
+  assert.notEqual(link, firstLink)
   await expectPlayback(guest, view, { token: link }, title, transcript, video)
+  const playing = `${view}/played`
+  await expect(post(guest, playing, { token: firstLink }), 204, 'Ignore a replaced link playback signal')
+  await expect(post(owner.call, playing, { token: link }), 204, 'Ignore signed-in uploader playback')
+  assert.deepEqual(await activity(), linkCreated, 'Link replacement and playback authorization do not count as guest playback')
+  await expect(post(guest, playing, { token: link }), 204, 'Record first guest playback')
+  const firstPlayback = await activity()
+  assert.ok(firstPlayback.first_guest_played_at instanceof Date)
+  await expect(post(guest, playing, { token: link }), 204, 'Retry guest playback signal')
+  assert.deepEqual(await activity(), firstPlayback, 'Repeated signals preserve the original timestamp')
+
+  const reportSql = await readFile(new URL('../railway/pilot-report.sql', import.meta.url), 'utf8')
+  const pilotRow = async () => (await db.query(reportSql)).rows.find(row => row.workspace_id === workspace)
+  assert.deepEqual(await pilotRow(), {
+    workspace_id: workspace,
+    first_guest_played_at: firstPlayback.first_guest_played_at,
+    next_recording_shared_within_7_days_at: null,
+  })
+  const shortVideo = video.subarray(0, video.length - 8 * mib)
+  const { id: nextId } = await expect(post(owner.call, `${base}/recordings`, {
+    ...metadata, title: 'Follow-up recording', byteSize: shortVideo.length,
+  }), 201, 'Reserve a second recording')
+  const followUp = `/api/recordings/${nextId}`
+  const plan = await expect(post(owner.call, `${followUp}/upload`), 200, 'Request follow-up upload')
+  const uploadedFollowUp = await putPart(partUrl(plan.parts[0]), shortVideo)
+  assert.ok(uploadedFollowUp.ok, 'Upload follow-up recording')
+  await uploadedFollowUp.body?.cancel()
+  await expect(post(owner.call, `${followUp}/finish`), 204, 'Finish follow-up recording')
+  await expect(post(owner.call, `${followUp}/share`), 200, 'Share a distinct second recording')
+  assert.ok((await pilotRow()).next_recording_shared_within_7_days_at instanceof Date)
+  await expect(owner.call(followUp, { method: 'DELETE' }), 204, 'Delete follow-up recording')
+
   await expect(owner.call(`${base}/members/${member.id}`, { method: 'DELETE' }), 204, 'Remove workspace member')
   await expect(member.call(`${base}/recordings`), 404, 'Removed member loses recording listing')
   await expect(post(member.call, view, privateTarget), 404, 'Removed member cannot get a new playback URL')
@@ -221,7 +261,7 @@ async function smoke(video) {
   await expect(owner.call(recording, { method: 'DELETE' }), 204, 'Delete recording')
   assert.deepEqual(await expect(owner.call(`${base}/recordings`), 200, 'List after deletion'), [])
   await expect(post(owner.call, view, privateTarget), 404, 'Deleted recording cannot authorize new playback')
-  assert.equal((await usage()).used_bytes, video.length, 'Keep discarded space reserved until cleanup')
+  assert.equal((await usage()).used_bytes, video.length + shortVideo.length, 'Keep discarded space reserved until cleanup')
   await expect(post(owner.call, '/api/auth/sign-out'), 200, 'Sign out')
   await expect(owner.call('/api/workspaces'), 401, 'Signed-out cookie no longer authorizes the API')
 }
@@ -239,7 +279,8 @@ try {
   padding.writeUInt32BE(padding.length)
   padding.write('free', 4, 'ascii')
   await smoke(Buffer.concat([await readFile(path), padding]))
-  console.log('PASS: Arrowclip sign-in, invites, multipart resume, private playback, guest revocation, deletion, and storage usage.')
+  console.log('PASS: Arrowclip sign-in, invites, multipart resume, private playback, pilot activity, guest revocation, deletion, and storage usage.')
 } finally {
+  await db.end()
   await rm(folder, { recursive: true, force: true })
 }

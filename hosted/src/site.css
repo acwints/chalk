@@ -1,6 +1,3 @@
-/* Hallmark · v2.0.0 · genre: atmospheric · job: try · theme: Ribbon (Arrowclip colourway, dealt 3/3) · draw: f3d397 · shape: Narrative Workflow · hero: Banner · nav: edge-aligned · footer: release links · imagery: live workspace screenshot · signature: sample caption over the recording library */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: H, kept the recording example aligned with the headline and moved plan details below the first screen */
-/* Hallmark · dismissed 77 · the four sections cover the caption example, platform requirements, hosted plan, and source links without repeating the offer */
 @import "./site-tokens.css";
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -137,8 +134,6 @@ a:hover { text-decoration-color: currentColor; }
 
 .example { min-width: 0; }
 .example-screen {
-  position: relative;
-  isolation: isolate;
   overflow: clip;
   border-radius: var(--radius-card);
   background: var(--color-paper-2);
@@ -148,22 +143,6 @@ a:hover { text-decoration-color: currentColor; }
 }
 
 .example-screen img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
-.caption {
-  position: absolute;
-  inset-inline-start: 50%;
-  bottom: var(--space-lg);
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 2 * var(--space-sm));
-  color: var(--color-ink);
-  background: var(--color-caption);
-  border-radius: var(--radius-part);
-  padding: var(--space-xs) var(--space-sm);
-  font-size: clamp(0.9375rem, 1.45vw, 1.25rem);
-  font-weight: 600;
-  text-align: center;
-  line-height: 1.3;
-}
 figcaption { margin-top: var(--space-sm); color: var(--color-muted); font-size: 0.875rem; }
 
 .section { padding-block: var(--space-5xl); scroll-margin-top: var(--space-xl); }
@@ -216,7 +195,6 @@ figcaption { margin-top: var(--space-sm); color: var(--color-muted); font-size: 
   .site-nav nav { gap: var(--space-sm); }
   .hero, .hosted-layout, .platform-list li { grid-template-columns: minmax(0, 1fr); }
   .hero { padding-block: var(--space-2xl) var(--space-3xl); }
-  .caption { bottom: var(--space-md); }
   .section { padding-block: var(--space-3xl); }
   .platform-list li { gap: var(--space-sm); }
   .footer-content { column-gap: var(--space-md); row-gap: var(--space-xs); }

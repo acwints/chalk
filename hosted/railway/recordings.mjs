@@ -279,7 +279,10 @@ export function recordingRoutes(app, { pool, requireUser, auth, storage }) {
     await transaction(pool, async db => {
       const recording = await managedRecording(db, paramId(c, 'id'), c.get('user').id)
       if (recording.discarded_at || recording.status !== 'ready') throw missingRecording()
-      await db.query('UPDATE recordings SET share_token_hash = $1 WHERE id = $2', [digest(token), recording.id])
+      await db.query(
+        'UPDATE recordings SET share_token_hash = $1, first_shared_at = coalesce(first_shared_at, now()) WHERE id = $2',
+        [digest(token), recording.id],
+      )
     })
     return c.json(token)
   })
@@ -315,6 +318,20 @@ export function recordingRoutes(app, { pool, requireUser, auth, storage }) {
     })
     c.header('Cache-Control', 'no-store')
     return c.json(viewer)
+  })
+
+  app.post('/api/view-recording/played', bodyLimit({ maxSize: 512 }), async c => {
+    const target = await readJson(c)
+    if (typeof target?.token !== 'string' || !tokenPattern.test(target.token)) throw missingRecording()
+    const session = await auth.api.getSession({ headers: c.req.raw.headers })
+    await pool.query(
+      `UPDATE recordings SET first_guest_played_at = now()
+       WHERE share_token_hash = $1 AND status = 'ready' AND discarded_at IS NULL
+         AND first_guest_played_at IS NULL
+         AND ($2::text IS NULL OR created_by IS DISTINCT FROM $2)`,
+      [digest(target.token), session?.user?.id ?? null],
+    )
+    return c.body(null, 204)
   })
 }
 

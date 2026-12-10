@@ -12,7 +12,6 @@
   --color-accent-hover: oklch(95% 0.041 125);
   --color-accent-ink: oklch(22% 0.023 155);
   --color-focus: oklch(91% 0.085 123);
-  --color-caption: oklch(19% 0.009 170 / 0.96);
   --color-frame: oklch(92% 0.008 150 / 0.24);
   --shadow-frame: 0 28px 62px -34px oklch(11% 0.009 168 / 0.8);
   --space-2xs: 0.25rem;

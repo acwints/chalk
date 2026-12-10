@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, loadRecording, post, type User, type ViewerData } from './api'
 import { Brand, ErrorMessage, Player, useAction } from './ui'
@@ -45,6 +45,7 @@ function GuestRecording({ token }: { token: string }) {
   const [recording, setRecording] = useState<ViewerData>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const playReported = useRef(false)
 
   useEffect(() => {
     const request = new AbortController()
@@ -67,7 +68,11 @@ function GuestRecording({ token }: { token: string }) {
       <button type="button" onClick={reload}>Try again</button>
     </section> : recording ? <>
       <h1>{recording.title}</h1>
-      <Player videoUrl={recording.videoUrl} transcript={recording.transcript} refresh={reload} />
+      <Player videoUrl={recording.videoUrl} transcript={recording.transcript} refresh={reload} onPlaying={() => {
+        if (playReported.current) return
+        playReported.current = true
+        void post('/view-recording/played', { token }).catch(() => { playReported.current = false })
+      }} />
     </> : <p role="status">Loading recording…</p>}
   </main>
 }
