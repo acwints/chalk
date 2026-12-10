@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { Session } from '@supabase/supabase-js'
-import { check, client, loadRecording, supabase, type ViewerData } from './api'
+import { api, loadRecording, post, type User, type ViewerData } from './api'
 import { Brand, ErrorMessage, Player, useAction } from './ui'
 import { Workspaces } from './workspaces'
 import './styles.css'
 
-function SignIn({ joining }: { joining: boolean }) {
+function SignIn({ joining, onSignedIn }: { joining: boolean; onSignedIn: (user: User) => void }) {
   const action = useAction()
   const [email, setEmail] = useState('')
   const [codeSent, setCodeSent] = useState(false)
@@ -18,9 +17,10 @@ function SignIn({ joining }: { joining: boolean }) {
       const code = new FormData(event.currentTarget).get('code')
       void action.run(async () => {
         if (codeSent) {
-          check(await client().auth.verifyOtp({ email, token: String(code).trim(), type: 'email' }))
+          const session = await post<{ user: User }>('/auth/sign-in/email-otp', { email, otp: String(code).trim() })
+          onSignedIn(session.user)
         } else {
-          check(await client().auth.signInWithOtp({ email: email.trim() }))
+          await post('/auth/email-otp/send-verification-otp', { email: email.trim(), type: 'sign-in' })
           setEmail(email.trim())
           setCodeSent(true)
         }
@@ -73,28 +73,44 @@ function GuestRecording({ token }: { token: string }) {
 }
 
 function Account({ invite }: { invite: string | null }) {
-  const [session, setSession] = useState<Session | null | undefined>()
+  const [user, setUser] = useState<User | null | undefined>()
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const signOut = useAction()
 
   useEffect(() => {
-    const { data } = client().auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
-    return () => data.subscription.unsubscribe()
-  }, [])
+    const request = new AbortController()
+    api<{ user: User } | null>('/auth/get-session', { signal: request.signal }).then(session => {
+      if (!request.signal.aborted) setUser(session?.user ?? null)
+    }).catch(failure => {
+      if (!request.signal.aborted) setLoadError(failure.message)
+    })
+    return () => request.abort()
+  }, [attempt])
 
   return <>
     <header className="topbar">
       <Brand />
-      {session && <div className="account row">
-        <span>{session.user.email}</span>
+      {user && <div className="account row">
+        <span>{user.email}</span>
         <button type="button" disabled={signOut.busy} onClick={() =>
-          void signOut.run(async () => { check(await client().auth.signOut({ scope: 'local' })) })
+          void signOut.run(async () => {
+            await post('/auth/sign-out')
+            setUser(null)
+          })
         }>Sign out</button>
       </div>}
     </header>
     {signOut.error && <div className="centered"><ErrorMessage>{signOut.error}</ErrorMessage></div>}
-    {session === undefined ? <main className="centered"><p role="status">Loading…</p></main> :
-      session ? <Workspaces key={session.user.id} user={session.user} invite={invite} /> :
-        <SignIn joining={!!invite} />}
+    {loadError ? <main className="centered stack">
+      <ErrorMessage>{loadError}</ErrorMessage>
+      <button type="button" onClick={() => {
+        setLoadError('')
+        setAttempt(current => current + 1)
+      }}>Retry</button>
+    </main> : user === undefined ? <main className="centered"><p role="status">Loading…</p></main> :
+      user ? <Workspaces key={user.id} user={user} invite={invite} /> :
+        <SignIn joining={!!invite} onSignedIn={setUser} />}
   </>
 }
 
@@ -107,10 +123,6 @@ function App() {
   }, [])
   const params = new URLSearchParams(hash.slice(1))
   const watch = params.get('watch')
-  if (!supabase) return <>
-    <header className="topbar"><Brand /></header>
-    <main className="centered"><ErrorMessage>Chalk Hosted is missing its Supabase configuration.</ErrorMessage></main>
-  </>
   if (watch !== null) return <>
     <header className="topbar"><Brand /></header>
     <GuestRecording key={watch} token={watch} />

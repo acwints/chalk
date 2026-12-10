@@ -5,214 +5,228 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { createClient } from '@supabase/supabase-js'
 
-const api = 'http://127.0.0.1:55431'
+const app = 'http://127.0.0.1:5173'
+const api = process.env.CHALK_SMOKE_API_URL || 'http://127.0.0.1:55439'
 const mailpit = 'http://127.0.0.1:55434'
-const videoType = 'video/mp4'
+const bucket = 'http://127.0.0.1:55436'
+const mib = 1024 * 1024
 const runId = randomUUID()
-
-for (const file of ['.env.local', '.env']) {
-  try {
-    process.loadEnvFile(new URL(`../${file}`, import.meta.url))
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-  }
-}
-
-const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
-assert.ok(key, 'Set VITE_SUPABASE_PUBLISHABLE_KEY to the local Supabase publishable key.')
-const playback = new URL(process.env.CHALK_SMOKE_API_URL || api)
-assert.ok(playback.protocol === 'http:' && playback.hostname === '127.0.0.1', 'Playback smoke testing requires a loopback HTTP URL.')
+assert.ok(api === app || api === 'http://127.0.0.1:55439', 'Smoke tests require the local Chalk API or Vite proxy.')
 
 function request(input, options) {
-  const address = input instanceof Request ? input.url : input
-  const url = new URL(address)
-  assert.ok([api, mailpit, playback.origin].includes(url.origin), 'Smoke test requests must stay on local services.')
-  return fetch(input, { ...options, redirect: 'error', signal: options?.signal ?? AbortSignal.timeout(30_000) })
+  const url = new URL(input)
+  assert.ok([api, mailpit, bucket].includes(url.origin), 'Smoke test requests must stay on local services.')
+  return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(30_000) })
 }
 
 function client() {
-  return createClient(api, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: request },
-  })
-}
-
-function value(result, label) {
-  if (result.error) {
-    const code = result.error.code ?? result.error.status ?? result.error.statusCode
-    const detail = /^\w+$/.test(String(code ?? '')) ? ` (${code})` : ''
-    throw new Error(`${label} failed${detail}.`)
+  const cookies = new Map()
+  return async (path, { method = 'GET', json, origin = app } = {}) => {
+    const headers = new Headers({ Origin: origin })
+    if (json !== undefined) headers.set('Content-Type', 'application/json')
+    if (cookies.size) {
+      headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '))
+    }
+    const response = await request(`${api}${path}`, { method, headers, body: JSON.stringify(json) })
+    for (const cookie of response.headers.getSetCookie()) {
+      const [nameValue] = cookie.split(';', 1)
+      const separator = nameValue.indexOf('=')
+      const name = nameValue.slice(0, separator)
+      const value = nameValue.slice(separator + 1)
+      if (value) cookies.set(name, value)
+      else cookies.delete(name)
+    }
+    return response
   }
-  return result.data
 }
 
-async function denied(result, label, code) {
-  const { error } = await result
-  assert.ok(error, `${label} should be denied.`)
-  if (code) assert.equal(error.code, code, label)
+function post(call, path, json = {}) {
+  return call(path, { method: 'POST', json })
+}
+
+async function expect(response, status, label) {
+  const result = await response
+  assert.equal(result.status, status, label)
+  if (status === 204) return
+  if (!result.ok) {
+    await result.body?.cancel()
+    return
+  }
+  return result.json()
 }
 
 async function mail(path) {
-  const response = await request(`${mailpit}/api/v1/${path}`)
-  assert.equal(response.status, 200, 'Read local Mailpit')
-  return response.json()
+  return expect(request(`${mailpit}/api/v1/${path}`), 200, 'Read local Mailpit')
 }
 
 async function signIn(role) {
+  const call = client()
   const email = `chalk-${role}-${runId}@example.com`
-  const session = client()
-  value(await session.auth.signInWithOtp({ email }), `Request ${role} code`)
-
+  await expect(post(call, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }), 200, `Send ${role} code`)
   for (let attempt = 0; attempt < 60; attempt++) {
     const { messages } = await mail('messages')
     const message = messages.find(({ To }) => To?.some(({ Address }) => Address === email))
     if (message) {
-      const { HTML } = await mail(`message/${encodeURIComponent(message.ID)}`)
-      const token = HTML?.match(/<strong>\s*(\d{6,10})\s*<\/strong>/i)?.[1]
-      assert.ok(token, `Mailpit delivered an unexpected ${role} code template.`)
-      const data = value(await session.auth.verifyOtp({ email, token, type: 'email' }), `Verify ${role} code`)
-      assert.ok(data.session, `Expected a session for ${role}.`)
-      return { session, email, userId: data.session.user.id, accessToken: data.session.access_token }
+      const { Text } = await mail(`message/${encodeURIComponent(message.ID)}`)
+      const otp = Text?.match(/Your Chalk sign-in code is (\d{6})\b/)?.[1]
+      assert.ok(otp, `Mailpit delivered an unexpected ${role} code template.`)
+      const { user } = await expect(post(call, '/api/auth/sign-in/email-otp', { email, otp }), 200, `Sign in ${role}`)
+      assert.ok(user.emailVerified, `Verify ${role} email during sign-in`)
+      const session = await expect(call('/api/auth/get-session'), 200, `Load ${role} session cookie`)
+      assert.equal(session.user.id, user.id)
+      return { call, email, id: user.id }
     }
     await delay(250)
   }
   throw new Error(`Mailpit did not receive the ${role} code.`)
 }
 
-function bucket(session) {
-  return session.storage.from('recordings')
+function partUrl(part) {
+  const url = new URL(part.url)
+  assert.ok(url.origin === bucket, 'Use the local recording bucket for signed uploads.')
+  assert.equal(url.searchParams.get('partNumber'), String(part.number), 'Sign the expected part number.')
+  const signedHeaders = url.searchParams.get('X-Amz-SignedHeaders')?.split(';') ?? []
+  assert.ok(signedHeaders.includes('content-length'), 'Sign the expected part length.')
+  return url
 }
 
-async function uploadVideo(accessToken, path, video) {
-  const metadata = Object.entries({ bucketName: 'recordings', objectName: path, contentType: videoType, cacheControl: '0' })
-    .map(([name, value]) => `${name} ${Buffer.from(value).toString('base64')}`)
-    .join(',')
-  const response = await request(`${api}/storage/v1/upload/resumable`, {
-    method: 'POST',
-    headers: {
-      apikey: key,
-      authorization: `Bearer ${accessToken}`,
-      'Tus-Resumable': '1.0.0',
-      'Upload-Length': String(video.length),
-      'Upload-Metadata': metadata,
-      'Content-Type': 'application/offset+octet-stream',
-    },
-    body: video,
-  })
-  assert.equal(response.status, 201, 'Start and complete a small resumable upload')
-  assert.equal(response.headers.get('Upload-Offset'), String(video.length), 'Uploaded MP4 size')
+function putPart(url, bytes) {
+  return request(url, { method: 'PUT', headers: { Origin: app }, body: bytes })
 }
 
-function viewRecording(payload, accessToken) {
-  const headers = { apikey: key, 'Content-Type': 'application/json' }
-  if (accessToken) headers.authorization = `Bearer ${accessToken}`
-  return request(new URL('/functions/v1/view-recording', playback), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  })
-}
-
-async function expectPlayback(view, label, title, transcript, video) {
-  assert.equal(view.status, 200, label)
-  assert.equal(view.headers.get('Cache-Control'), 'no-store', label)
-  const shared = await view.json()
+async function expectPlayback(call, path, target, title, transcript, video) {
+  const response = await post(call, path, target)
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  const shared = await expect(response, 200, 'Authorize playback')
   assert.equal(shared.title, title)
   assert.equal(shared.transcript, transcript)
-  assert.ok(typeof shared.videoUrl === 'string' && shared.videoUrl.startsWith('/storage/v1/'), 'Playback URL should be relative.')
-  const response = await request(new URL(shared.videoUrl, api), { headers: { Range: 'bytes=0-63' } })
-  assert.equal(response.status, 206, 'Signed playback supports byte ranges')
-  assert.equal(response.headers.get('Content-Range'), `bytes 0-63/${video.length}`)
-  assert.ok(Buffer.from(await response.arrayBuffer()).equals(video.subarray(0, 64)), 'Playback returned the expected MP4 bytes.')
+  const url = new URL(shared.videoUrl)
+  assert.ok(url.origin === bucket, 'Play directly from the local recording bucket.')
+  const media = await request(url, { headers: { Range: 'bytes=0-63' } })
+  assert.equal(media.status, 206, 'Signed playback supports byte ranges')
+  assert.equal(media.headers.get('Content-Range'), `bytes 0-63/${video.length}`)
+  assert.ok(Buffer.from(await media.arrayBuffer()).equals(video.subarray(0, 64)), 'Playback returns the expected MP4 bytes.')
+  url.search = ''
+  const unsigned = await request(url)
+  assert.equal(unsigned.status, 403, 'Unsigned object access is denied.')
+  await unsigned.body?.cancel()
 }
 
 async function smoke(video) {
   const owner = await signIn('owner')
   const member = await signIn('member')
   const outsider = await signIn('outsider')
-  const anonymous = client()
-  const workspace = value(await owner.session.rpc('create_workspace', { p_name: `Chalk smoke ${runId}` }), 'Create workspace')
-  const otherWorkspace = value(await outsider.session.rpc('create_workspace', { p_name: `Other ${runId}` }), 'Create separate workspace')
-  assert.ok(workspace !== otherWorkspace, 'Expected separate workspaces.')
+  const guest = client()
+  const workspace = await expect(post(owner.call, '/api/workspaces', { name: `Chalk smoke ${runId}` }), 201, 'Create workspace')
+  const otherWorkspace = await expect(post(outsider.call, '/api/workspaces', { name: `Other ${runId}` }), 201, 'Create a separate workspace')
+  assert.notEqual(workspace, otherWorkspace)
 
-  const workspaceArg = { p_workspace_id: workspace }
-  const workspaceUsage = () => owner.session.rpc('workspace_storage_usage', workspaceArg).single()
-  assert.equal(value(await workspaceUsage(), 'Read empty workspace storage').used_bytes, 0)
-  const inviteArgs = { ...workspaceArg, p_email: member.email.toUpperCase() }
-  const invite = value(await owner.session.rpc('create_workspace_invite', inviteArgs), 'Create invite')
-  const inviteArg = { p_token: invite }
-  await denied(anonymous.rpc('accept_workspace_invite', inviteArg), 'Anonymous invite acceptance', '42501')
-  await denied(outsider.session.rpc('accept_workspace_invite', inviteArg), 'Invite acceptance by another email', '22023')
-  assert.equal(value(await member.session.rpc('accept_workspace_invite', inviteArg), 'Accept invite'), workspace)
-  await denied(member.session.rpc('accept_workspace_invite', inviteArg), 'Invite reuse', '22023')
-  await denied(member.session.rpc('create_workspace_invite', inviteArgs), 'Invite creation by a member', '42501')
+  const base = `/api/workspaces/${workspace}`
+  await expect(owner.call(`${base}/invites`, {
+    method: 'POST', origin: 'http://127.0.0.1:9', json: { email: member.email },
+  }), 403, 'Reject cross-origin mutation with a valid session cookie')
+  const token = await expect(post(owner.call, `${base}/invites`, { email: member.email.toUpperCase() }), 201, 'Create invite')
+  const accept = '/api/workspace-invites/accept'
+  await expect(post(guest, accept, { token }), 401, 'Reject unauthenticated invite acceptance')
+  await expect(post(outsider.call, accept, { token }), 400, 'Reject invite acceptance by a different email')
+  const concurrent = await Promise.all([post(member.call, accept, { token }), post(member.call, accept, { token })])
+  assert.deepEqual(concurrent.map(result => result.status).sort(), [200, 400], 'Invite succeeds exactly once')
+  assert.equal(await expect(concurrent.find(result => result.ok), 200, 'Accept invite'), workspace)
+  await concurrent.find(result => !result.ok).body?.cancel()
+  await expect(post(member.call, `${base}/invites`, { email: outsider.email }), 403, 'Only owners can invite')
+  await expect(member.call(`${base}/members`), 403, 'Only owners can read the member roster')
+  const roster = await expect(owner.call(`${base}/members`), 200, 'Owner reads the member roster')
+  assert.deepEqual(roster.map(person => [person.user_id, person.role]), [[owner.id, 'owner'], [member.id, 'member']])
+  const outsiderWorkspaces = await expect(outsider.call('/api/workspaces'), 200, 'Read outsider workspace list')
+  assert.deepEqual(outsiderWorkspaces.map(entry => entry.id), [otherWorkspace])
 
-  for (const [actor, role] of [[owner, 'owner'], [member, 'member']]) {
-    const membership = value(await actor.session.from('workspace_members').select('role').eq('workspace_id', workspace).single(), `Read ${role} role`)
-    assert.equal(membership.role, role)
-  }
-  assert.deepEqual(value(await outsider.session.from('workspaces').select('id').eq('id', workspace), 'Check outsider workspace visibility'), [])
-
+  const usage = () => expect(owner.call(`${base}/storage`), 200, 'Read workspace storage usage')
+  assert.deepEqual(await usage(), { used_bytes: 0, limit_bytes: 5 * 1024 * mib })
   const title = 'Chalk smoke video'
   const transcript = 'This is the smoke test transcript.'
-  const beginArgs = { ...workspaceArg, p_title: title, p_transcript: transcript, p_content_type: videoType, p_byte_size: video.length }
-  await denied(outsider.session.rpc('begin_recording', beginArgs), 'Cross-workspace upload reservation', '42501')
-  const recording = value(await owner.session.rpc('begin_recording', beginArgs), 'Reserve recording')
-  const recordingArg = { p_recording_id: recording }
-  const path = `${workspace}/${recording}/video`
-  const recordQuery = (session) => session.from('recordings').select('status').eq('id', recording)
-  assert.deepEqual(value(await recordQuery(member.session), 'Check pending recording visibility'), [])
-  await denied(owner.session.rpc('finish_recording', recordingArg), 'Finalization before upload', '22023')
-  await denied(bucket(outsider.session).upload(path, video, { contentType: videoType }), 'Cross-workspace object upload')
+  const metadata = { title, transcript, contentType: 'video/mp4', byteSize: video.length }
+  await expect(post(outsider.call, `${base}/recordings`, metadata), 404, 'Reject cross-workspace reservation')
+  await expect(post(owner.call, `${base}/recordings`, { ...metadata, byteSize: 250 * mib + 1 }), 400, 'Enforce the video size limit')
+  const { id } = await expect(post(owner.call, `${base}/recordings`, metadata), 201, 'Reserve recording')
+  const recording = `/api/recordings/${id}`
+  const view = '/api/view-recording'
+  const privateTarget = { recordingId: id }
+  assert.equal((await usage()).used_bytes, video.length, 'Reserve the exact upload size')
+  assert.deepEqual(await expect(member.call(`${base}/recordings`), 200, 'List member recordings'), [], 'Keep pending recording private')
+  await expect(guest(`${base}/recordings`), 401, 'Reject unauthenticated recording listing')
+  await expect(post(owner.call, `${recording}/finish`), 409, 'Reject completion before upload')
+  await expect(post(member.call, `${recording}/upload`), 404, 'Only the uploader can request upload URLs')
+  await expect(post(outsider.call, `${recording}/upload`), 404, 'Reject cross-workspace upload signing')
+  await expect(post(owner.call, view, privateTarget), 404, 'Reject playback before completion')
 
-  await uploadVideo(owner.accessToken, path, video)
-  await denied(member.session.rpc('finish_recording', recordingArg), 'Finalization by a different member', '42501')
-  value(await owner.session.rpc('finish_recording', recordingArg), 'Finalize recording')
-  assert.equal(value(await workspaceUsage(), 'Read finalized workspace storage').stored_bytes, video.length)
-  assert.deepEqual(value(await recordQuery(member.session), 'Read shared workspace recording'), [{ status: 'ready' }])
-  assert.deepEqual(value(await recordQuery(outsider.session), 'Check outsider recording visibility'), [])
-  await denied(recordQuery(anonymous), 'Anonymous recording metadata access', '42501')
+  const first = await expect(post(owner.call, `${recording}/upload`), 200, 'Request multipart upload')
+  assert.deepEqual(first.parts.map(part => part.number), [1, 2])
+  assert.ok(!first.complete && first.partSize < video.length, 'Fixture spans multiple parts.')
+  const firstUrl = partUrl(first.parts[0])
+  const preflight = await request(firstUrl, {
+    method: 'OPTIONS',
+    headers: { Origin: app, 'Access-Control-Request-Method': 'PUT' },
+  })
+  assert.ok(preflight.ok, 'Allow browser preflight for direct upload')
+  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), app, 'Allow only the local frontend origin')
+  assert.match(preflight.headers.get('Access-Control-Allow-Methods') || '', /\bPUT\b/)
+  await preflight.body?.cancel()
 
-  await denied(bucket(outsider.session).download(path), 'Outsider direct object read')
-  await denied(bucket(anonymous).download(path), 'Anonymous direct object read')
-  for (const [actor, label] of [
-    [owner.session, 'Owner'], [member.session, 'Member'], [outsider.session, 'Outsider'], [anonymous, 'Anonymous'],
-  ]) {
-    await denied(bucket(actor).createSignedUrl(path, 60), `${label} direct playback signing`)
-    const { data, error } = await bucket(actor).createSignedUrls([path], 3600)
-    assert.ok(error || data?.every((file) => !file.signedUrl), `${label} bulk playback signing should be denied.`)
-  }
-  await denied(member.session.rpc('create_recording_link', recordingArg), 'Link creation by a different member', '42501')
+  const firstBytes = video.subarray(0, first.partSize)
+  const wrongLength = await putPart(firstUrl, firstBytes.subarray(0, -1))
+  assert.equal(wrongLength.status, 403, 'Reject incorrect signed upload length')
+  await wrongLength.body?.cancel()
+  const tampered = new URL(firstUrl)
+  tampered.searchParams.set('partNumber', '2')
+  const wrongPart = await putPart(tampered, firstBytes)
+  assert.equal(wrongPart.status, 403, 'Reject a tampered signed part number')
+  await wrongPart.body?.cancel()
+  const sent = await putPart(firstUrl, firstBytes)
+  assert.ok(sent.ok, 'Upload the first part')
+  assert.equal(sent.headers.get('Access-Control-Allow-Origin'), app)
+  await sent.body?.cancel()
+  await expect(post(owner.call, `${recording}/finish`), 409, 'Reject completion of a partial upload')
 
-  const privateView = { recordingId: recording }
-  await expectPlayback(await viewRecording(privateView, member.accessToken), 'Resolve member playback through Edge Function', title, transcript, video)
-  assert.equal((await viewRecording(privateView)).status, 404, 'Anonymous workspace playback')
-  assert.equal((await viewRecording(privateView, outsider.accessToken)).status, 404, 'Cross-workspace playback')
+  const retry = await expect(post(owner.call, `${recording}/upload`), 200, 'Resume multipart upload')
+  assert.equal(retry.partSize, first.partSize)
+  assert.deepEqual(retry.parts.map(part => part.number), [2], 'Reuse the valid first part')
+  const last = await putPart(partUrl(retry.parts[0]), video.subarray(first.partSize))
+  assert.ok(last.ok, 'Upload the remaining part')
+  await last.body?.cancel()
+  const uploaded = await expect(post(owner.call, `${recording}/upload`), 200, 'Retry after every part reached storage')
+  assert.equal(uploaded.complete, true)
+  assert.deepEqual(uploaded.parts, [])
 
-  const token = value(await owner.session.rpc('create_recording_link', recordingArg), 'Create guest link')
-  const tokenArg = { p_token: token }
-  await denied(anonymous.rpc('resolve_recording_link', tokenArg), 'Anonymous direct link resolution', '42501')
-  await denied(outsider.session.rpc('resolve_recording_link', tokenArg), 'Authenticated direct link resolution', '42501')
-  await expectPlayback(await viewRecording({ token }), 'Resolve guest link through Edge Function', title, transcript, video)
+  await expect(post(member.call, `${recording}/finish`), 404, 'Only the uploader can finish')
+  await expect(post(owner.call, `${recording}/finish`), 204, 'Finish a valid multipart upload')
+  await expect(post(owner.call, `${recording}/finish`), 204, 'Retry finish without duplicating the recording')
+  assert.equal((await usage()).used_bytes, video.length, 'Completion preserves recorded storage usage')
+  const ready = await expect(member.call(`${base}/recordings`), 200, 'List ready recordings for a member')
+  assert.deepEqual(ready.map(entry => [entry.id, entry.status]), [[id, 'ready']])
+  await expect(post(guest, view, privateTarget), 404, 'Reject anonymous workspace playback')
+  await expect(post(outsider.call, view, privateTarget), 404, 'Reject cross-workspace playback')
+  await expectPlayback(member.call, view, privateTarget, title, transcript, video)
+  await expect(post(member.call, `${recording}/share`), 404, 'Members cannot share another member’s recording')
 
-  value(await owner.session.rpc('remove_workspace_member', { ...workspaceArg, p_user_id: member.userId }), 'Remove workspace member')
-  assert.deepEqual(value(await recordQuery(member.session), 'Check removed member recording visibility'), [])
-  assert.equal((await viewRecording(privateView, member.accessToken)).status, 404, 'Removed member should lose workspace playback')
-  await expectPlayback(await viewRecording(privateView, owner.accessToken), 'Owner retains workspace playback', title, transcript, video)
-
-  value(await owner.session.rpc('revoke_recording_link', recordingArg), 'Revoke guest link')
-  assert.equal((await viewRecording({ token })).status, 404, 'Revoked link should no longer resolve')
-  await denied(outsider.session.rpc('delete_recording', recordingArg), 'Cross-workspace removal', '42501')
-  value(await owner.session.rpc('delete_recording', recordingArg), 'Delete recording')
-  assert.deepEqual(value(await recordQuery(owner.session), 'Check deleted recording'), [])
-  assert.equal((await viewRecording(privateView, owner.accessToken)).status, 404, 'Deleted recording cannot authorize playback')
-  assert.equal(value(await workspaceUsage(), 'Read storage pending cleanup').reserved_bytes, video.length)
-  await denied(bucket(owner.session).download(path), 'Read deleted video')
+  const link = await expect(post(owner.call, `${recording}/share`), 200, 'Create guest viewing link')
+  await expectPlayback(guest, view, { token: link }, title, transcript, video)
+  await expect(owner.call(`${base}/members/${member.id}`, { method: 'DELETE' }), 204, 'Remove workspace member')
+  await expect(member.call(`${base}/recordings`), 404, 'Removed member loses recording listing')
+  await expect(post(member.call, view, privateTarget), 404, 'Removed member cannot get a new playback URL')
+  await expectPlayback(owner.call, view, privateTarget, title, transcript, video)
+  await expect(owner.call(`${recording}/share`, { method: 'DELETE' }), 204, 'Revoke guest viewing link')
+  await expect(post(guest, view, { token: link }), 404, 'Revoked guest link no longer resolves')
+  await expect(outsider.call(recording, { method: 'DELETE' }), 404, 'Reject cross-workspace removal')
+  await expect(owner.call(recording, { method: 'DELETE' }), 204, 'Delete recording')
+  assert.deepEqual(await expect(owner.call(`${base}/recordings`), 200, 'List after deletion'), [])
+  await expect(post(owner.call, view, privateTarget), 404, 'Deleted recording cannot authorize new playback')
+  assert.equal((await usage()).used_bytes, video.length, 'Keep discarded space reserved until cleanup')
+  await expect(post(owner.call, '/api/auth/sign-out'), 200, 'Sign out')
+  await expect(owner.call('/api/workspaces'), 401, 'Signed-out cookie no longer authorizes the API')
 }
 
-// Fixtures are unique per run. Only the publishable key is needed, so workspace and Auth test rows stay in the local stack.
+// Run this script inside the shared heavy-build slot on the local Mac.
 const folder = await mkdtemp(join(tmpdir(), 'chalk-hosted-smoke-'))
 try {
   const path = join(folder, 'smoke.mp4')
@@ -220,8 +234,12 @@ try {
     '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=12',
     '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path,
   ])
-  await smoke(await readFile(path))
-  console.log('PASS: local OTP, invites, upload, member and guest playback, member removal, link revocation, deletion, and Storage access isolation.')
+  // An MP4 free box spans a second part while keeping the sample short and playable.
+  const padding = Buffer.alloc(8 * mib)
+  padding.writeUInt32BE(padding.length)
+  padding.write('free', 4, 'ascii')
+  await smoke(Buffer.concat([await readFile(path), padding]))
+  console.log('PASS: Chalk sign-in, invites, multipart resume, private playback, guest revocation, deletion, and storage usage.')
 } finally {
   await rm(folder, { recursive: true, force: true })
 }

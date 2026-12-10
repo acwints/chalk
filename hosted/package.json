@@ -4,13 +4,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "api": "node --env-file=.env.local railway/server.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.0",
+    "@aws-sdk/client-s3": "3.1189.0",
+    "@aws-sdk/s3-request-presigner": "3.1189.0",
+    "@hono/node-server": "2.1.11",
+    "better-auth": "1.7.30",
+    "hono": "5.0.1",
+    "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "tus-js-client": "4.3.1"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/react": "19.3.3",

@@ -1,4 +1,6 @@
+**
+!package.json
+!package-lock.json
+!railway/
+!railway/**/*
 **/.env*
-**/.temp
-**/node_modules
-**/dist

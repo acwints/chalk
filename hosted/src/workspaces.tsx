@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { User } from '@supabase/supabase-js'
-import { client, linkFor, value, type Workspace } from './api'
+import { api, linkFor, post, type User, type Workspace } from './api'
 import { CopyLink, ErrorMessage, useAction } from './ui'
 import { Library } from './recordings'
 
@@ -13,7 +12,7 @@ function Members({ workspace }: { workspace: Workspace }) {
   const action = useAction()
 
   async function refresh() {
-    setMembers(value(await client().rpc('list_workspace_members', { p_workspace_id: workspace.id })) as Member[])
+    setMembers(await api<Member[]>(`/workspaces/${workspace.id}/members`))
   }
 
   return <section className="stack members">
@@ -35,9 +34,7 @@ function Members({ workspace }: { workspace: Workspace }) {
             onClick={() => {
               if (!window.confirm(`Remove ${member.email} from this workspace?`)) return
               void action.run(async () => {
-                value(await client().rpc('remove_workspace_member', {
-                  p_workspace_id: workspace.id, p_user_id: member.user_id,
-                }))
+                await api<void>(`/workspaces/${workspace.id}/members/${encodeURIComponent(member.user_id)}`, { method: 'DELETE' })
                 await refresh()
               })
             }}>Remove</button>}
@@ -48,9 +45,7 @@ function Members({ workspace }: { workspace: Workspace }) {
         const form = event.currentTarget
         const email = new FormData(form).get('email')
         void action.run(async () => {
-          const token = value(await client().rpc('create_workspace_invite', {
-            p_workspace_id: workspace.id, p_email: String(email).trim(),
-          })) as string
+          const token = await post<string>(`/workspaces/${workspace.id}/invites`, { email: String(email).trim() })
           setInviteUrl(linkFor('join', token))
           form.reset()
         })
@@ -70,7 +65,7 @@ function CreateWorkspace({ onCreated, onCancel }: { onCreated: (id: string) => P
     event.preventDefault()
     const name = String(new FormData(event.currentTarget).get('name')).trim()
     void action.run(async () => {
-      const id = value(await client().rpc('create_workspace', { p_name: name })) as string
+      const id = await post<string>('/workspaces', { name })
       await onCreated(id)
     })
   }}>
@@ -92,12 +87,8 @@ export function Workspaces({ user, invite }: { user: User; invite: string | null
   const join = useAction()
 
   async function refresh(signal?: AbortSignal) {
-    const list = client().from('workspaces').select('id, name, workspace_members!inner(role)')
-      .eq('workspace_members.user_id', user.id).order('name')
-    const rows = value(await (signal ? list.abortSignal(signal) : list))
-    if (!signal?.aborted) {
-      setWorkspaces((rows ?? []).map(row => ({ id: row.id, name: row.name, role: row.workspace_members[0].role })))
-    }
+    const rows = await api<Workspace[]>('/workspaces', { signal })
+    if (!signal?.aborted) setWorkspaces(rows)
   }
 
   useEffect(() => {
@@ -120,7 +111,7 @@ export function Workspaces({ user, invite }: { user: User; invite: string | null
     <p>Accepting as <strong>{user.email}</strong></p>
     <div className="row">
         <button className="primary" disabled={join.busy} onClick={() => void join.run(async () => {
-        const id = value(await client().rpc('accept_workspace_invite', { p_token: invite })) as string
+        const id = await post<string>('/workspace-invites/accept', { token: invite })
         window.history.replaceState(null, '', window.location.pathname)
         window.dispatchEvent(new HashChangeEvent('hashchange'))
         setSelected(id)

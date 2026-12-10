@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  bucket, client, linkFor, loadRecording, maxTranscriptLength, maxVideoBytes, objectPath, uploadVideo, value,
+  api, linkFor, loadRecording, maxTranscriptLength, maxVideoBytes, post, uploadVideo,
   type Recording, type ViewerData, type Workspace,
 } from './api'
 import { CopyLink, ErrorMessage, Player, useAction } from './ui'
 
-const fields = 'id, workspace_id, created_by, title, status, created_at, content_type, byte_size, has_share_link'
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const mimeTypes = new Map([['mp4', 'video/mp4'], ['webm', 'video/webm']])
 const storageNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
@@ -21,18 +20,18 @@ function formatStorage(bytes: number) {
 }
 
 async function finishUpload(id: string) {
-  value(await client().rpc('finish_recording', { p_recording_id: id }))
+  await post<void>(`/recordings/${id}/finish`)
 }
 
 async function deleteRecording(id: string) {
-  value(await client().rpc('delete_recording', { p_recording_id: id }))
+  await api<void>(`/recordings/${id}`, { method: 'DELETE' })
 }
 
 function UploadForm({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
   const action = useAction()
   const [draftId, setDraftId] = useState<string>()
   const [progress, setProgress] = useState<number>()
-  const draft = useRef<{ recording: Pick<Recording, 'id' | 'workspace_id'>; file: File; type: string; uploaded: boolean }>(null)
+  const draft = useRef<{ id: string; file: File; uploaded: boolean }>(null)
 
   return <form className="surface upload-form stack" onSubmit={event => {
     event.preventDefault()
@@ -53,29 +52,25 @@ function UploadForm({ workspaceId, onDone }: { workspaceId: string; onDone: () =
         if ([...text].length > maxTranscriptLength || text.includes('\u0000')) {
           throw new Error('Choose a UTF-8 transcript with at most 200,000 characters.')
         }
-        const id = value(await client().rpc('begin_recording', {
-          p_workspace_id: workspaceId, p_title: title, p_transcript: text || null,
-          p_content_type: type, p_byte_size: file.size,
-        })) as string
-        draft.current = { recording: { id, workspace_id: workspaceId }, file, type, uploaded: false }
+        const { id } = await post<{ id: string }>(`/workspaces/${workspaceId}/recordings`, {
+          title, transcript: text || null, contentType: type, byteSize: file.size,
+        })
+        draft.current = { id, file, uploaded: false }
         setDraftId(id)
       }
 
-      const { recording, file, type } = draft.current
-      const path = objectPath(recording)
+      const { id, file } = draft.current
       if (!draft.current.uploaded) {
-        const { data: stored } = await bucket().info(path)
-        if (!stored) {
-          setProgress(0)
-          try {
-            await uploadVideo(file, path, type, setProgress)
-          } catch {
-            throw new Error('Upload interrupted. Retry to continue uploading this file.')
-          }
+        try {
+          await uploadVideo(id, file, setProgress)
+        } catch (failure) {
+          throw new Error(failure instanceof Error
+            ? `${failure.message} Retry to continue uploading this file.`
+            : 'Upload interrupted. Retry to continue uploading this file.')
         }
         draft.current.uploaded = true
       }
-      await finishUpload(recording.id)
+      await finishUpload(id)
       onDone()
     })
   }}>
@@ -92,17 +87,15 @@ function UploadForm({ workspaceId, onDone }: { workspaceId: string; onDone: () =
     <div className="row">
       <button className="primary" disabled={action.busy}>{action.busy ? 'Uploading…' : draftId ? 'Retry upload' : 'Upload'}</button>
       <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
-        if (draft.current) await deleteRecording(draft.current.recording.id)
+        if (draft.current) await deleteRecording(draft.current.id)
         onDone()
       })}>{draftId ? 'Discard upload' : 'Cancel'}</button>
     </div>
   </form>
 }
 
-type LibraryRecording = Recording & { has_share_link: boolean }
-
 function RecordingDetail({ recording, canManage, close }: {
-  recording: LibraryRecording
+  recording: Recording
   canManage: boolean
   close: () => void
 }) {
@@ -147,12 +140,12 @@ function RecordingDetail({ recording, canManage, close }: {
         'A link lets anyone who has it watch and read the included transcript.'}</p>
       <div className="row">
         <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
-          const token = value(await client().rpc('create_recording_link', { p_recording_id: recording.id })) as string
+          const token = await post<string>(`/recordings/${recording.id}/share`)
           setShareUrl(linkFor('watch', token))
           setShared(true)
         })}>{shared ? 'Replace link' : 'Create link'}</button>
         {shared && <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
-          value(await client().rpc('revoke_recording_link', { p_recording_id: recording.id }))
+          await api<void>(`/recordings/${recording.id}/share`, { method: 'DELETE' })
           setShareUrl('')
           setShared(false)
         })}>Revoke link</button>}
@@ -169,9 +162,9 @@ function RecordingDetail({ recording, canManage, close }: {
 }
 
 export function Library({ workspace, userId }: { workspace: Workspace; userId: string }) {
-  const [recordings, setRecordings] = useState<LibraryRecording[]>()
+  const [recordings, setRecordings] = useState<Recording[]>()
   const [usage, setUsage] = useState<StorageUsage>()
-  const [open, setOpen] = useState<LibraryRecording>()
+  const [open, setOpen] = useState<Recording>()
   const [showUpload, setShowUpload] = useState(false)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -181,17 +174,17 @@ export function Library({ workspace, userId }: { workspace: Workspace; userId: s
   useEffect(() => {
     const request = new AbortController()
     setError('')
-    client().from('recordings').select(fields).eq('workspace_id', workspace.id).order('created_at', { ascending: false })
-      .abortSignal(request.signal).then(response => {
-        if (request.signal.aborted) return
-        if (response.error) setError(response.error.message)
-        else setRecordings(response.data as LibraryRecording[])
-      })
-    client().rpc('workspace_storage_usage', { p_workspace_id: workspace.id })
-      .abortSignal(request.signal).maybeSingle().then(response => {
-        if (request.signal.aborted || response.error) return
-        setUsage((response.data as StorageUsage | null) ?? undefined)
-      })
+    const scope = `/workspaces/${workspace.id}`
+    api<Recording[]>(`${scope}/recordings`, { signal: request.signal }).then(rows => {
+      if (!request.signal.aborted) setRecordings(rows)
+    }).catch(failure => {
+      if (!request.signal.aborted) setError(failure.message)
+    })
+    api<StorageUsage>(`${scope}/storage`, { signal: request.signal }).then(data => {
+      if (!request.signal.aborted) setUsage(data)
+    }).catch(() => {
+      if (!request.signal.aborted) setUsage(undefined)
+    })
     return () => request.abort()
   }, [workspace.id, attempt])
 

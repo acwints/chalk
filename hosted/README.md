@@ -1,39 +1,37 @@
-# Chalk Hosted local beta
+# Chalk Hosted
 
-Run from this directory with Node.js 22.12 or later, the Supabase CLI, and Docker.
+Vercel serves the public site at `/` and the workspace at `/app/`. Requests under `/api/` go to the Chalk Node service on Railway. Better Auth handles email codes and sessions in Railway Postgres. Browsers upload and play videos directly from the private Railway bucket using short-lived signed URLs.
+
+## Run locally
+
+Use Node.js 24, npm, and Docker. From this directory:
 
 ```sh
 npm ci
-supabase start
+docker compose -f railway/compose.yaml up -d --wait
+node scripts/local-bucket.mjs
 cp .env.example .env.local
 ```
 
-Set `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` to the local publishable key shown by `supabase status`. The Vite variables are public browser configuration. Keep the Supabase secret and service-role keys on the server.
+Replace the example `BETTER_AUTH_SECRET` with a random secret of at least 32 characters before sharing this configuration. Run `npm run api` and `npm run dev` in separate terminals. Open [the workspace](http://127.0.0.1:5173/app/) and retrieve the sign-in code in [Mailpit](http://127.0.0.1:55434). Use `127.0.0.1` consistently so session origin and bucket CORS match.
 
-```sh
-npm run dev
-```
-
-Open the [public site](http://localhost:5173/) or the [workspace app](http://localhost:5173/app/). Retrieve local sign-in codes in [Mailpit](http://127.0.0.1:55434). Workspace owners can copy an email-bound invitation link from **Manage members**. Upload an MP4 or WebM up to 250 MiB, with an optional TXT transcript. The workspace has a 5 GiB pilot quota. Each pending upload reserves 250 MiB until the server verifies its actual size.
-
-The workspace owner or uploader can create an external viewer link from **Share**. Anyone with that link can watch the video and read the included transcript. Link revocation, member removal, and deletion block new playback authorizations. Previously issued media URLs expire within 10 minutes. Deleted files become eligible for physical cleanup after one hour.
+The pilot supports MP4 and WebM recordings up to 250 MiB and a 5 GiB workspace allowance. Interrupted uploads can retry the missing parts. Owners can invite members by email. Revoking a link, removing a member, or deleting a recording blocks new playback authorizations. Media URLs already issued expire within 10 minutes.
 
 ## Verify
 
 ```sh
 npm run build
-supabase test db
 node scripts/smoke.mjs
+CHALK_SMOKE_API_URL=http://127.0.0.1:5173 node scripts/smoke.mjs
 ```
 
-The smoke test requires FFmpeg. It uses local Mailpit to sign in three test accounts, verifies that outsiders cannot read the workspace or media, uploads a video, checks range requests, and tests link revocation and deletion. Its test users and workspaces are kept in the local database.
+The smoke test uses FFmpeg and the local services to check real email-code sign-in, tenant permissions, interrupted multipart uploads, signed range playback, link revocation, and quota accounting.
 
-## Railway and Vercel pilot
+## Deploy on Railway and Vercel
 
-1. Set up a dedicated Railway project with self-hosted Supabase for Auth, Postgres, and private Storage. Use persistent Railway volumes for Postgres and file-backed Storage. The local suite uses Storage v1.70.3. Set `UPLOAD_FILE_SIZE_LIMIT=262144000` on Storage and keep the `recordings` bucket private. Keep the database and admin services on Railway's private network for runtime traffic. Apply the [migrations](supabase/migrations/) after Auth and Storage initialize. The local Supabase CLI supports `supabase db push --db-url "$CHALK_DATABASE_URL" --dry-run` to check the target before applying with the same command without `--dry-run`. [Railway Supabase setup](https://railway.com/guides/supabase) · [Supabase migration CLI](https://supabase.com/docs/reference/cli/supabase-db-remote)
-2. Add the Chalk API service in Railway with service root `/hosted` and `RAILWAY_DOCKERFILE_PATH=railway/Dockerfile`. Set `SUPABASE_URL` to the Supabase gateway, `SUPABASE_ANON_KEY` to its public key, and `SUPABASE_SERVICE_ROLE_KEY` to its server key. Set a separate random `CHALK_CLEANUP_SECRET` of at least 32 characters. Set the readiness check to `/healthz` and generate a public HTTPS domain for the API service. [Railway Dockerfiles](https://docs.railway.com/builds/dockerfiles)
-3. Configure Vercel with project root `hosted` and the Vite framework. The build writes the public site to `dist/index.html` and the workspace to `dist/app/index.html`. Set `VITE_SUPABASE_URL` to the public Railway Supabase gateway, `VITE_SUPABASE_PUBLISHABLE_KEY` to the gateway's public key, and `VITE_CHALK_API_URL` to the public Railway Chalk API. The optional `VITE_STORAGE_URL` supplies a separate public origin for resumable Storage uploads. Video bytes travel between the browser and Storage. [Vercel project roots](https://vercel.com/docs/monorepos)
-4. Configure GoTrue's site URL to the Vercel origin and connect an SMTP sender. Railway requires Pro or higher for outbound SMTP. Set `GOTRUE_MAILER_TEMPLATES_CONFIRMATION` and `GOTRUE_MAILER_TEMPLATES_MAGIC_LINK` to the Chalk API's `/auth/sign-in-template` URL. Use an approved pilot account list and disable self-service registration in GoTrue. [Railway email delivery](https://docs.railway.com/networking/outbound-networking#email-delivery) · [Supabase self-hosted email templates](https://supabase.com/docs/guides/self-hosting/custom-email-templates)
-5. Configure a Railway Cron service on `*/15 * * * *` with the same image and variables as the API. Set `CHALK_SERVICE_MODE=cleanup` on the cron service. Each run reclaims up to 50 abandoned uploads or deleted files and then exits. A transient failure can be retried after the 15-minute claim lease. Verify upload resume, private and guest playback, and cleanup on the deployed stack before inviting users. [Railway Cron](https://docs.railway.com/cron-jobs)
+1. Create a Railway project with PostgreSQL and a private Railway Bucket. Add an API service from this directory, set `RAILWAY_DOCKERFILE_PATH=railway/Dockerfile`, and configure `/healthz` as its health check. Set `DATABASE_URL` from Railway Postgres's private connection string. Reference the bucket variables in the service using `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Postgres migrations apply at API startup.
+2. In the API service, set a random `BETTER_AUTH_SECRET` and set `BETTER_AUTH_URL` to the canonical HTTPS origin of the Vercel site. Use `RESEND_API_KEY` and `CHALK_FROM_EMAIL` with an existing Resend account and a verified sender. Set `CHALK_ALLOWED_EMAILS` to a comma-separated pilot list. Session cookies stay on the Vercel origin.
+3. Configure the Vercel project with the `hosted` root, the Vite preset, and `CHALK_API_ORIGIN` set to the public HTTPS origin of the Railway API. The build writes `dist/index.html` and `dist/app/index.html`. Set the bucket's Browser access (CORS) rule to the exact Vercel app origin for `PUT`, `GET`, and `HEAD`. [Vercel rewrites](https://vercel.com/docs/routing/rewrites) · [Railway browser uploads](https://docs.railway.com/storage-buckets/uploading-serving)
+4. The production API checks for abandoned uploads and deleted recordings every 15 minutes. It retains the storage reservation until bucket cleanup succeeds. Run the same image with `CHALK_SERVICE_MODE=cleanup` for a one-shot cleanup.
 
-See the [product plan](../HOSTED_PLAN.md) for paid seats, storage allowances, hosted data export and retention, and native timed subtitle exports.
+See the [product plan](../HOSTED_PLAN.md) for paid seats, data export and retention, and timed subtitle exports.
