@@ -8,5 +8,6 @@ let package = Package(
         .target(name: "ChalkCore", path: "Sources/ChalkCore"),
         .executableTarget(name: "Arrowclip", dependencies: ["ChalkCore"], path: "Sources/Chalk"),
         .testTarget(name: "ChalkCoreTests", dependencies: ["ChalkCore"], path: "Tests/ChalkCoreTests"),
+        .testTarget(name: "ArrowclipTests", dependencies: ["Arrowclip"], path: "Tests/ArrowclipTests"),
     ]
 )

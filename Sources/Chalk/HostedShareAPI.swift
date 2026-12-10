@@ -1,0 +1,202 @@
+import Foundation
+
+struct HostedWorkspace: Decodable, Identifiable, Sendable {
+    let id: UUID
+    let name: String
+}
+
+struct HostedShareFailure: LocalizedError {
+    var status: Int? = nil
+    let message: String
+    var errorDescription: String? { message }
+}
+
+/// The session and its sign-in cookies are kept in memory for this app launch.
+actor HostedShareAPI {
+    static let origin = URL(string: "https://arrowclip.com")!
+    static let maxVideoBytes = 250 * 1024 * 1024
+
+    private let origin: URL
+    private let api: URLSession
+    private let storage: URLSession
+
+    init(origin: URL = HostedShareAPI.origin) {
+        self.origin = origin
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 30
+        api = URLSession(configuration: configuration, delegate: StopRedirects(), delegateQueue: nil)
+
+        let storageConfiguration = URLSessionConfiguration.ephemeral
+        storageConfiguration.httpShouldSetCookies = false
+        storageConfiguration.httpCookieStorage = nil
+        storageConfiguration.urlCredentialStorage = nil
+        storageConfiguration.timeoutIntervalForRequest = 120
+        storage = URLSession(configuration: storageConfiguration, delegate: StopRedirects(), delegateQueue: nil)
+    }
+
+    func sendCode(email: String) async throws {
+        _ = try await request("auth/email-otp/send-verification-otp", method: "POST",
+                              body: ["email": email, "type": "sign-in"])
+    }
+
+    func signIn(email: String, code: String) async throws {
+        _ = try await request("auth/sign-in/email-otp", method: "POST", body: ["email": email, "otp": code])
+    }
+
+    func workspaces() async throws -> [HostedWorkspace] {
+        try decode([HostedWorkspace].self, from: await request("workspaces"))
+    }
+
+    func createWorkspace(name: String) async throws -> HostedWorkspace {
+        let data = try await request("workspaces", method: "POST", body: ["name": name])
+        return HostedWorkspace(id: try decode(UUID.self, from: data), name: name)
+    }
+
+    func createRecording(in workspace: UUID, title: String, byteCount: Int) async throws -> UUID {
+        let data = try await request("workspaces/\(workspace.uuidString.lowercased())/recordings", method: "POST", body: [
+            "title": title, "contentType": "video/mp4", "byteSize": byteCount,
+        ])
+        return try decode(NewRecording.self, from: data).id
+    }
+
+    func uploadRecording(
+        _ id: UUID, file: URL, byteCount: Int,
+        progress: @Sendable (Double) async -> Void
+    ) async throws {
+        let data = try await request(recordingPath(id, action: "upload"), method: "POST", body: [:])
+        let plan = try decode(UploadPlan.self, from: data)
+        if plan.complete {
+            await progress(1)
+            return
+        }
+
+        let parts = try plan.missingParts(byteCount: byteCount, origin: origin)
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        var sent = byteCount - parts.reduce(0) { $0 + $1.count }
+        await progress(Double(sent) / Double(byteCount))
+
+        for part in parts {
+            try Task.checkCancellation()
+            try input.seek(toOffset: UInt64(part.offset))
+            guard let bytes = try input.read(upToCount: part.count), bytes.count == part.count else {
+                throw HostedShareFailure(message: "The local recording changed during upload. Choose the recording again.")
+            }
+            var request = URLRequest(url: part.url)
+            request.httpMethod = "PUT"
+            request.setValue(String(bytes.count), forHTTPHeaderField: "Content-Length")
+            let (_, response) = try await storage.upload(for: request, from: bytes)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                throw HostedShareFailure(message: "A video part could not be uploaded. Try again to resume.")
+            }
+            sent += bytes.count
+            await progress(Double(sent) / Double(byteCount))
+        }
+    }
+
+    func finishRecording(_ id: UUID) async throws {
+        _ = try await request(recordingPath(id, action: "finish"), method: "POST", body: [:])
+    }
+
+    func createShareLink(_ id: UUID) async throws -> URL {
+        let data = try await request(recordingPath(id, action: "share"), method: "POST", body: [:])
+        let token = try decode(String.self, from: data)
+        guard token.utf8.count == 64,
+              token.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              var link = URLComponents(url: origin.appendingPathComponent("app", isDirectory: true), resolvingAgainstBaseURL: false) else {
+            throw HostedShareFailure(message: "Arrowclip returned an invalid viewing link. Try again.")
+        }
+        link.fragment = "watch=\(token)"
+        guard let url = link.url else {
+            throw HostedShareFailure(message: "Arrowclip returned an invalid viewing link. Try again.")
+        }
+        return url
+    }
+
+    func discardRecording(_ id: UUID) async throws {
+        _ = try await request("recordings/\(id.uuidString.lowercased())", method: "DELETE")
+    }
+
+    private func recordingPath(_ id: UUID, action: String) -> String {
+        "recordings/\(id.uuidString.lowercased())/\(action)"
+    }
+
+    private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> Data {
+        try Task.checkCancellation()
+        var request = URLRequest(url: origin.appendingPathComponent("api").appendingPathComponent(path))
+        request.httpMethod = method
+        request.setValue(origin.absoluteString, forHTTPHeaderField: "Origin")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await api.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw HostedShareFailure(message: "Could not connect to Arrowclip. Try again.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let detail = try? JSONDecoder().decode(ServerFailure.self, from: data)
+            throw HostedShareFailure(
+                status: http.statusCode,
+                message: detail?.message ?? detail?.error ?? "Arrowclip could not complete the request. Try again."
+            )
+        }
+        return data
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            throw HostedShareFailure(message: "Arrowclip returned an unexpected response. Try again.")
+        }
+    }
+
+    private struct NewRecording: Decodable { let id: UUID }
+    private struct ServerFailure: Decodable { let message: String?; let error: String? }
+}
+
+struct UploadPlan: Decodable {
+    struct Part: Decodable {
+        let number: Int
+        let url: URL
+    }
+
+    struct Chunk {
+        let url: URL
+        let offset: Int
+        let count: Int
+    }
+
+    let complete: Bool
+    let partSize: Int
+    let parts: [Part]
+
+    func missingParts(byteCount: Int, origin: URL) throws -> [Chunk] {
+        let invalid = HostedShareFailure(message: "Arrowclip returned invalid upload details. Try again.")
+        guard (1...HostedShareAPI.maxVideoBytes).contains(byteCount), (1...16 * 1024 * 1024).contains(partSize),
+              !parts.isEmpty, Set(parts.map(\.number)).count == parts.count else { throw invalid }
+        let maxPartNumber = (byteCount - 1) / partSize + 1
+        return try parts.map { part in
+            // Only the local development origin may use unencrypted storage on loopback.
+            let isLocal = origin.scheme == "http" && origin.host == "127.0.0.1"
+                && part.url.scheme == "http" && part.url.host == "127.0.0.1"
+            guard (1...maxPartNumber).contains(part.number),
+                  part.url.user == nil, part.url.password == nil, part.url.host != nil,
+                  (part.url.scheme == "https" || isLocal) else { throw invalid }
+            let offset = (part.number - 1) * partSize
+            return Chunk(url: part.url, offset: offset, count: min(partSize, byteCount - offset))
+        }
+    }
+}
+
+private final class StopRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}

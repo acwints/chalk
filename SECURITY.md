@@ -4,7 +4,7 @@ Report vulnerabilities privately through GitHub's **Report a vulnerability** but
 
 Examples of what to report:
 
-- Recordings, transcripts or camera frames leaving the device without an explicit browser upload
+- Recordings, transcripts or camera frames leaving the device without an explicit upload
 - Arrowclip Hosted recordings or transcripts accessible outside their workspace without a valid viewing link
 - The microphone or camera staying on after a recording ends
 - Recordings readable by other users on the Mac

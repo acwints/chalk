@@ -16,7 +16,7 @@ The log is `~/Library/Application Support/Chalk/chalk.log`.
 | `Tests/ChalkCoreTests` | Unit tests |
 
 - The recording folder layout in `RecordingStore` is read by other apps. Changing a file name or a `recording.json` key is a breaking change.
-- Keep Arrowclip free of network requests and of Accessibility / Input Monitoring requirements.
+- Keep local recording offline and free of Accessibility / Input Monitoring requirements. Hosted requests start from an explicit share action.
 - Code adapted from other projects must be MIT-compatible and credited in `THIRD_PARTY_NOTICES.md`.
 
 Recording start, stop, discard and capture results all go through `RecordingLifecycle` (in `ChalkCore`). Change behaviour there and cover it with a test; `RecordingSession` only carries out the effects it returns.

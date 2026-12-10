@@ -8,12 +8,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let session = RecordingSession()
     private let hotkeys = Hotkeys()
     private let settings = SettingsWindowController()
+    private let hostedShare = HostedShareWindow()
     private var item: NSStatusItem!
 
     private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(toggleRecording), keyEquivalent: "a")
     private let drawItem = NSMenuItem(title: "Draw Mode", action: #selector(toggleDraw), keyEquivalent: "d")
     private let discardItem = NSMenuItem(title: "Discard Recording", action: #selector(discard), keyEquivalent: "")
     private let transcriptItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyTranscript), keyEquivalent: "")
+    private let shareItem = NSMenuItem(title: "Copy Share Link…", action: #selector(shareLastRecording), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
 
     private enum HotkeyID: UInt32 { case record = 1, stop, draw, escape }
@@ -36,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         transcriptItem.target = self
         menu.addItem(transcriptItem)
+        shareItem.target = self
+        menu.addItem(shareItem)
         menu.addItem(withTitle: "Open Recordings Folder", action: #selector(openRecordings), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
@@ -69,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         drawItem.state = session.isDrawModeLocked ? .on : .off
         discardItem.isHidden = !active
         transcriptItem.isEnabled = lastTranscript() != nil
+        shareItem.isEnabled = !active && latestRecording() != nil
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
@@ -76,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func recordingChanged(_ active: Bool) {
         item.button?.contentTintColor = active ? .systemRed : nil
         if active {
+            hostedShare.close()
             hotkeys.register(id: HotkeyID.escape.rawValue, keyCode: kVK_Escape, modifiers: 0) { [weak self] in
                 self?.session.finish()
             }
@@ -91,6 +97,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return text
     }
 
+    private func latestRecording() -> (file: URL, createdAt: Date)? {
+        guard let folder = session.store.recordings().first,
+              let recording = session.store.info(at: folder) else { return nil }
+        let file = folder.appendingPathComponent(RecordingStore.videoName)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return (file, recording.createdAt)
+    }
+
     @objc private func toggleRecording() { session.toggle() }
     @objc private func toggleDraw() { session.toggleDrawMode() }
     @objc private func discard() { session.cancel() }
@@ -99,6 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let text = lastTranscript() else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc private func shareLastRecording() {
+        guard !session.isActive, let recording = latestRecording() else { return }
+        hostedShare.show(video: recording.file, createdAt: recording.createdAt)
     }
 
     @objc private func openRecordings() {

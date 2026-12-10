@@ -4,7 +4,7 @@ An open-source screen recorder with on-screen drawing and live captions on macOS
 
 ## Arrowclip Hosted
 
-The optional hosted beta provides a private workspace library, browser playback, and revocable viewing links. Upload an MP4 or WebM and, optionally, a plain-text transcript. The planned subscription is **US$7.95 per seat per month**.
+The optional hosted beta provides a private workspace library, browser playback, and revocable viewing links. On Mac, choose **Copy Share Link…** from the Arrowclip menu after recording. Sign in, choose a workspace, and confirm the upload. Arrowclip copies the unlisted viewing link when it is ready. You can also upload an MP4 or WebM and a plain-text transcript from the browser. The planned subscription is **US$7.95 per seat per month**.
 
 [Product plan](HOSTED_PLAN.md) · [Run Hosted locally](hosted/README.md)
 
@@ -96,7 +96,7 @@ Arrowclip does not need Accessibility or Input Monitoring.
 
 ## Privacy
 
-The desktop app keeps recordings and transcripts on your Mac and makes no network requests. Transcription uses only on-device speech recognition. If your language has no on-device model, there are no captions. macOS may download its speech model the first time. Arrowclip Hosted receives the video and transcript files you choose to upload from your browser.
+Recording and transcription run locally. If your language has no on-device speech model, there are no captions. macOS may download its speech model the first time. The Mac share action sends the recording only after you confirm, and keeps the local copy. From the browser, you can separately choose to upload a transcript with your video.
 
 ## Recordings
 
