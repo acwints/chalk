@@ -2,6 +2,12 @@
 
 A desktop app for recording your screen while you talk and draw on it.
 
+## Chalk Hosted
+
+The optional hosted beta provides a private workspace library, browser playback, and revocable viewing links. Upload an MP4 or WebM and, optionally, a plain-text transcript. The planned subscription is **US$7.95 per seat per month**.
+
+[Product plan](HOSTED_PLAN.md) · [Run Hosted locally](hosted/README.md)
+
 ## Windows
 
 Requires Windows 11 on a 64-bit Intel or AMD PC. Extract the `Chalk-<version>-windows-x64.zip` release, then run `Chalk.exe` from the extracted folder. The Chalk icon appears in the system tray.
@@ -97,7 +103,7 @@ Chalk does not need Accessibility or Input Monitoring.
 
 ## Privacy
 
-Everything stays on your Mac. Recording, transcription and the webcam effects all run locally, and Chalk makes no network requests. Transcription uses only on-device speech recognition; if your language has no on-device model, there are no captions. macOS may download its speech model the first time.
+The desktop app keeps recordings and transcripts on your Mac and makes no network requests. Transcription uses only on-device speech recognition. If your language has no on-device model, there are no captions. macOS may download its speech model the first time. Chalk Hosted receives the video and transcript files you choose to upload from your browser.
 
 ## Recordings
 
