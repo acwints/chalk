@@ -21,6 +21,7 @@ final class PermissionMonitor: ObservableObject {
     @Published private(set) var camera: PermissionState = .notDetermined
     @Published private(set) var speech: PermissionState = .notDetermined
     @Published var awaitedScreenRecording = false
+    @Published var relaunchDidNotGrant = false
 
     private var timer: Timer?
     private var activeObserver: NSObjectProtocol?
@@ -66,7 +67,10 @@ final class PermissionMonitor: ObservableObject {
     func refresh() {
         let screen = CGPreflightScreenCaptureAccess()
         if screenRecording != screen { screenRecording = screen }
-        if screen { awaitedScreenRecording = false }
+        if screen {
+            awaitedScreenRecording = false
+            relaunchDidNotGrant = false
+        }
 
         let mic = Self.mediaState(for: .audio)
         if microphone != mic { microphone = mic }
@@ -82,9 +86,28 @@ final class PermissionMonitor: ObservableObject {
         // Ensure onboarding reopens automatically if macOS triggers "Quit & Reopen".
         UserDefaults.standard.set(true, forKey: Self.resumeOnboardingKey)
         awaitedScreenRecording = true
+        relaunchDidNotGrant = false
         _ = CGRequestScreenCaptureAccess()
         openSystemSettings(pane: "Privacy_ScreenCapture")
         refresh()
+    }
+
+    /// Clears stale Screen Recording TCC rows (e.g. from an earlier signature/version) and re-requests access.
+    func resetScreenRecordingPermission() {
+        guard let bundleID = Bundle.main.bundleIdentifier else {
+            requestScreenRecording()
+            return
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        process.arguments = ["reset", "ScreenCapture", bundleID]
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            Log.write("onboarding: tccutil reset failed: \(error)")
+        }
+        requestScreenRecording()
     }
 
     func requestMicrophone() {

@@ -28,9 +28,16 @@ xattr -cr "$APP"
 
 # A stable signing identity keeps macOS permissions across rebuilds.
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
+  SIGN_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}' || true)
+fi
+if [[ -z "${SIGN_IDENTITY:-}" ]]; then
   SIGN_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/{print $2; exit}' || true)
 fi
-codesign --force --sign "${SIGN_IDENTITY:--}" "$APP"
+if [[ "${SIGN_IDENTITY:-}" == "Developer ID Application:"* ]]; then
+  codesign --force --timestamp --options runtime --entitlements Chalk.entitlements --sign "$SIGN_IDENTITY" "$APP"
+else
+  codesign --force --sign "${SIGN_IDENTITY:--}" "$APP"
+fi
 
 if [[ "${SKIP_INSTALL:-0}" == "1" ]]; then
   # Only release builds keep a copy in the repo; replacing it repeatedly inside an iCloud-synced

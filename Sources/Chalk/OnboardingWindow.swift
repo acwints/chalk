@@ -27,6 +27,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         let monitor = PermissionMonitor()
         monitor.startMonitoring()
+        if reason == .resumedAfterRelaunch && !monitor.screenRecording {
+            monitor.relaunchDidNotGrant = true
+        }
         self.monitor = monitor
 
         let view = OnboardingView(
@@ -44,23 +47,17 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             }
         )
 
-        let hosting = NSHostingView(rootView: view)
-        hosting.layoutSubtreeIfNeeded()
-        let size = hosting.fittingSize
+        let controller = NSHostingController(rootView: view)
+        controller.sizingOptions = .intrinsicContentSize
 
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: max(500, ceil(size.width)), height: ceil(size.height)),
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.title = "Welcome to Arrowclip"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.contentView = hosting
         window.center()
 
         self.window = window
@@ -144,6 +141,7 @@ private struct OnboardingView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: monitor.screenRecording)
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: monitor.awaitedScreenRecording)
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: monitor.relaunchDidNotGrant)
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: monitor.microphone)
         .animation(.spring(response: 0.32, dampingFraction: 0.85), value: monitor.camera)
     }
@@ -202,21 +200,59 @@ private struct OnboardingView: View {
                 }
             }
 
-            if !monitor.screenRecording && monitor.awaitedScreenRecording {
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Toggle Arrowclip on in System Settings. macOS needs a quick relaunch to apply it.")
+            if !monitor.screenRecording && monitor.relaunchDidNotGrant {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Already toggled on in System Settings? macOS can hold onto an older version’s permission after an update. Reset it once, then toggle Arrowclip back on.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 6)
-                    Button("Relaunch Now") {
-                        monitor.relaunchApp()
+                    HStack(spacing: 8) {
+                        Button("Reset & Re-Allow") {
+                            monitor.resetScreenRecordingPermission()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Self.coral)
+                        .controlSize(.small)
+                        Button("Open Settings") {
+                            monitor.openSystemSettings(pane: "Privacy_ScreenCapture")
+                        }
+                        .controlSize(.small)
+                        Spacer()
+                        Button("Relaunch Now") {
+                            monitor.relaunchApp()
+                        }
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Self.coral)
-                    .controlSize(.small)
+                }
+                .padding(10)
+                .background(Self.coral.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else if !monitor.screenRecording && monitor.awaitedScreenRecording {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Toggle Arrowclip on in System Settings, then relaunch to apply.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 6)
+                        Button("Relaunch Now") {
+                            monitor.relaunchApp()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Self.coral)
+                        .controlSize(.small)
+                    }
+                    HStack {
+                        Text("Already shows enabled in Settings?")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                        Button("Reset stale permission") {
+                            monitor.resetScreenRecordingPermission()
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11))
+                    }
                 }
                 .padding(10)
                 .background(Self.coral.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
