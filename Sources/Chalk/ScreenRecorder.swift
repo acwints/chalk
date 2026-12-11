@@ -37,7 +37,8 @@ final class ScreenRecorder {
         outputURL url: URL,
         showCaptions: Bool,
         displayID: CGDirectDisplayID?,
-        displaySizePoints: CGSize,
+        displayFrame: CGRect,
+        captureFrame: CGRect,
         backingScale: CGFloat,
         excludedWindowIDs: Set<CGWindowID>
     ) async -> Bool {
@@ -46,24 +47,43 @@ final class ScreenRecorder {
         defer { isStarting = false }
 
         let micAuthorized = await Permissions.request(.audio)
-        // Start captions before the screen stream so the first words are not lost or late.
-        if micAuthorized {
-            startTranscription(displayID: displayID ?? CGMainDisplayID(), showCaptions: showCaptions)
-        }
-
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
               let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
             Log.write("recorder: no display to capture")
-            stopTranscription()
             return false
         }
 
-        let size = VideoGeometry.size(points: displaySizePoints, scale: backingScale)
-        let excludedWindows = content.windows.filter { excludedWindowIDs.contains($0.windowID) }
+        // Start captions before the stream so the first words are not lost or late.
+        if micAuthorized {
+            startTranscription(displayID: display.displayID, showCaptions: showCaptions)
+        }
+
+        let dockLayer = Int(CGWindowLevelForKey(.dockWindow))
+        let excludedWindows = content.windows.filter {
+            excludedWindowIDs.contains($0.windowID)
+                || ($0.owningApplication?.bundleIdentifier == "com.apple.dock" && $0.windowLayer == dockLayer)
+        }
         let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
+        filter.includeMenuBar = false
+
+        let sourceRect: CGRect?
+        let selectedDisplay = display.displayID == displayID
+        if selectedDisplay {
+            sourceRect = VideoGeometry.sourceRect(displayFrame: displayFrame, captureFrame: captureFrame)
+        } else if let screen = NSScreen.screens.first(where: {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID
+        }) {
+            sourceRect = VideoGeometry.sourceRect(displayFrame: screen.frame, captureFrame: screen.visibleFrame)
+        } else {
+            sourceRect = nil
+        }
+        let size = VideoGeometry.size(
+            points: sourceRect?.size ?? filter.contentRect.size,
+            scale: selectedDisplay ? backingScale : CGFloat(filter.pointPixelScale)
+        )
 
         for attempt in CaptureAttempt.plan(micAuthorized: micAuthorized) {
-            if await startStream(attempt, url: url, filter: filter, size: size) {
+            if await startStream(attempt, url: url, filter: filter, sourceRect: sourceRect, size: size) {
                 startedAt = Date()
                 outputURL = url
                 recordedAudioTrack = attempt.recordsMic
@@ -78,11 +98,14 @@ final class ScreenRecorder {
 
     /// One attempt at starting the screen stream. A half-started stream can keep the microphone open in
     /// replayd, so a failed attempt always stops it.
-    private func startStream(_ attempt: CaptureAttempt, url: URL, filter: SCContentFilter, size: (width: Int, height: Int)) async -> Bool {
+    private func startStream(
+        _ attempt: CaptureAttempt, url: URL, filter: SCContentFilter, sourceRect: CGRect?, size: (width: Int, height: Int)
+    ) async -> Bool {
         try? FileManager.default.removeItem(at: url)
         let cfg = SCStreamConfiguration()
         cfg.width = size.width
         cfg.height = size.height
+        if let sourceRect { cfg.sourceRect = sourceRect }
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         cfg.queueDepth = 5
         cfg.showsCursor = true

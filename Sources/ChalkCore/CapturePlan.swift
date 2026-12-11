@@ -2,6 +2,18 @@ import CoreGraphics
 import Foundation
 
 public enum VideoGeometry {
+    /// Converts an AppKit screen rectangle to ScreenCaptureKit's display-local, top-left coordinates.
+    public static func sourceRect(displayFrame: CGRect, captureFrame: CGRect) -> CGRect? {
+        let clipped = displayFrame.intersection(captureFrame)
+        guard !clipped.isEmpty else { return nil }
+        return CGRect(
+            x: clipped.minX - displayFrame.minX,
+            y: displayFrame.maxY - clipped.maxY,
+            width: clipped.width,
+            height: clipped.height
+        )
+    }
+
     /// Pixel size of the recorded video for a display: its backing size, scaled down to at most `maxWidth`,
     /// with even dimensions (H.264 requires them) and a floor of 320×240.
     public static func size(points: CGSize, scale: CGFloat, maxWidth: CGFloat = 1920) -> (width: Int, height: Int) {

@@ -107,6 +107,35 @@ final class TranscriptAccumulatorTests: XCTestCase {
 }
 
 final class CapturePlanTests: XCTestCase {
+    func testCaptureExcludesTopBarAndBottomDock() throws {
+        let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let usable = CGRect(x: 0, y: 70, width: 1512, height: 874)
+        let crop = try XCTUnwrap(VideoGeometry.sourceRect(displayFrame: display, captureFrame: usable))
+        XCTAssertEqual(crop, CGRect(x: 0, y: 38, width: 1512, height: 874))
+
+        let size = VideoGeometry.size(points: crop.size, scale: 2)
+        XCTAssertEqual(size.width, 1920)
+        XCTAssertEqual(size.height, 1110)
+    }
+
+    func testCaptureExcludesSideDockOnOffsetDisplay() {
+        let display = CGRect(x: -1200, y: 350, width: 1200, height: 900)
+        let leftDock = CGRect(x: -1120, y: 350, width: 1120, height: 876)
+        let rightDock = CGRect(x: -1200, y: 350, width: 1120, height: 876)
+        XCTAssertEqual(VideoGeometry.sourceRect(displayFrame: display, captureFrame: leftDock),
+                       CGRect(x: 80, y: 24, width: 1120, height: 876))
+        XCTAssertEqual(VideoGeometry.sourceRect(displayFrame: display, captureFrame: rightDock),
+                       CGRect(x: 0, y: 24, width: 1120, height: 876))
+    }
+
+    func testCaptureClipsToSelectedDisplay() {
+        let display = CGRect(x: 100, y: -800, width: 1000, height: 800)
+        let otherDisplay = CGRect(x: -500, y: 0, width: 600, height: 800)
+        XCTAssertNil(VideoGeometry.sourceRect(displayFrame: display, captureFrame: otherDisplay))
+        XCTAssertEqual(VideoGeometry.sourceRect(displayFrame: display, captureFrame: display.insetBy(dx: -10, dy: -10)),
+                       CGRect(x: 0, y: 0, width: 1000, height: 800))
+    }
+
     func testRetinaDisplayCappedAt1920() {
         let size = VideoGeometry.size(points: CGSize(width: 1512, height: 982), scale: 2)
         XCTAssertEqual(size.width, 1920)

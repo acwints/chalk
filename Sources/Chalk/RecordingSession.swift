@@ -7,7 +7,8 @@ import SwiftUI
 /// One recording at a time: a click-through drawing canvas over the display, a HUD pill (left out of the
 /// video), the webcam bubble and the screen recorder. `RecordingLifecycle` decides what happens on each
 /// user action and capture result; this class carries out its effects.
-/// - Hold `⇧` and move the pointer to draw, or press `⌥⇧D` to draw by clicking and dragging.
+/// - Hold Shift to draw freehand or Shift and Command to draw a rectangle, then move the pointer.
+/// - Press Option, Shift, and D to toggle click-and-drag drawing.
 /// - Stopping writes the recording folder (see `RecordingStore`) and copies the `.mp4` to the clipboard.
 @MainActor
 final class RecordingSession {
@@ -38,7 +39,7 @@ final class RecordingSession {
     private var elapsedTimer: Timer?
     private var recordingStartedAt: Date?
     private var pointerTimer: Timer?
-    private var shiftStartPoint: CGPoint?
+    private var pointerStartPoint: CGPoint?
 
     private var toastPanel: NSPanel?
     private var toastHideWork: DispatchWorkItem?
@@ -69,8 +70,10 @@ final class RecordingSession {
 
     func toggleDrawMode() {
         guard let state else { return }
+        canvasView?.endPointerStroke()
+        pointerStartPoint = nil
+        state.pointerDrawingKind = nil
         state.drawModeLocked.toggle()
-        syncCanvasInteractivity()
     }
 
     // MARK: - Lifecycle effects
@@ -124,7 +127,10 @@ final class RecordingSession {
             return
         }
         takes[id] = Take(folder: folder, startedAt: now)
-        showRecordingUI(on: screen)
+        let displayFrame = screen.frame
+        let visibleFrame = displayFrame.intersection(screen.visibleFrame)
+        let captureFrame = visibleFrame.isEmpty ? displayFrame : visibleFrame
+        showRecordingUI(on: screen, canvasFrame: captureFrame)
 
         // Leave only the HUD pill and toast out of the video; strokes, captions and the camera bubble are recorded.
         let excludedIDs = Set(
@@ -134,7 +140,6 @@ final class RecordingSession {
                 .map { CGWindowID($0) }
         )
         let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
-        let displaySize = screen.frame.size
         let scale = screen.backingScaleFactor
         let cfg = Config.load()
         let videoURL = folder.appendingPathComponent(RecordingStore.videoName)
@@ -151,7 +156,8 @@ final class RecordingSession {
                 outputURL: videoURL,
                 showCaptions: cfg.liveCaptions,
                 displayID: displayID,
-                displaySizePoints: displaySize,
+                displayFrame: displayFrame,
+                captureFrame: captureFrame,
                 backingScale: scale,
                 excludedWindowIDs: excludedIDs
             )
@@ -191,7 +197,7 @@ final class RecordingSession {
         lastSavedDuration = recorded.durationSeconds
     }
 
-    private func showRecordingUI(on screen: NSScreen) {
+    private func showRecordingUI(on screen: NSScreen, canvasFrame: CGRect) {
         recordingStartedAt = Date()
 
         let st = AnnotatorState()
@@ -201,10 +207,10 @@ final class RecordingSession {
         }
         state = st
 
-        // Transparent click-through canvas covering the display (above popup menus). It is recorded, so
+        // Transparent click-through canvas covering the captured area (above popup menus). It is recorded, so
         // strokes appear in the video.
         let canvasWin = LiveOverlayPanel(
-            contentRect: screen.frame,
+            contentRect: canvasFrame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -216,7 +222,7 @@ final class RecordingSession {
         canvasWin.ignoresMouseEvents = true
         canvasWin.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
 
-        let canvas = AnnotatorCanvasView(frame: NSRect(origin: .zero, size: screen.frame.size), state: st)
+        let canvas = AnnotatorCanvasView(frame: NSRect(origin: .zero, size: canvasFrame.size), state: st)
         canvas.autoresizingMask = [.width, .height]
         canvas.onStrokeEnded = { [weak self] in
             self?.recorder.noteAnnotationChanged()
@@ -309,7 +315,7 @@ final class RecordingSession {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
     }
 
-    // MARK: - Interactivity, Shift-move drawing & elapsed timer
+    // MARK: - Interactivity, Modifier Drawing & Elapsed Timer
 
     private func startElapsedTimer() {
         elapsedTimer?.invalidate()
@@ -337,43 +343,35 @@ final class RecordingSession {
     private func stopPointerPolling() {
         pointerTimer?.invalidate()
         pointerTimer = nil
-        shiftStartPoint = nil
+        pointerStartPoint = nil
     }
 
     private func pollPointer() {
-        guard let state else { return }
-        let relevant = NSEvent.modifierFlags.intersection([.shift, .option, .command, .control])
-        let pureShift = relevant == .shift
-        if state.shiftHeld != pureShift {
-            state.shiftHeld = pureShift
-            if pureShift {
-                shiftStartPoint = canvasPoint(fromScreen: NSEvent.mouseLocation)
-            } else {
-                shiftStartPoint = nil
-                canvasView?.endPointerStroke()
-            }
-            syncCanvasInteractivity()
+        guard let state, !state.drawModeLocked, let canvas = canvasView else { return }
+        let kind = NSEvent.modifierFlags.annotationKind
+        let point = canvasPoint(fromScreen: NSEvent.mouseLocation)
+        if state.pointerDrawingKind != kind {
+            canvas.endPointerStroke()
+            state.pointerDrawingKind = kind
+            pointerStartPoint = kind == nil ? nil : point
         }
-        guard state.shiftHeld, !state.drawModeLocked,
-              let pt = canvasPoint(fromScreen: NSEvent.mouseLocation),
-              let canvas = canvasView else { return }
+        guard let kind, let point else { return }
         if !canvas.isDraggingStroke {
-            let start = shiftStartPoint ?? pt
-            let dx = pt.x - start.x
-            let dy = pt.y - start.y
-            if dx * dx + dy * dy >= 9 {
-                canvas.beginPointerStroke(at: start)
-                canvas.extendPointerStroke(to: pt)
-            }
-        } else {
-            canvas.extendPointerStroke(to: pt)
+            let start = pointerStartPoint ?? point
+            pointerStartPoint = start
+            let dx = point.x - start.x
+            let dy = point.y - start.y
+            guard dx * dx + dy * dy >= 9 else { return }
+            canvas.beginPointerStroke(at: start, kind: kind)
         }
+        canvas.extendPointerStroke(to: point)
     }
 
     private func canvasPoint(fromScreen screenPoint: NSPoint) -> CGPoint? {
         guard let panel = canvasPanel, let view = canvasView else { return nil }
         let winPt = panel.convertPoint(fromScreen: screenPoint)
-        return view.convert(winPt, from: nil)
+        let point = view.convert(winPt, from: nil)
+        return view.bounds.contains(point) ? point : nil
     }
 
     private func syncCanvasInteractivity() {
@@ -414,6 +412,15 @@ final class RecordingSession {
     }
 }
 
+private extension NSEvent.ModifierFlags {
+    var annotationKind: AnnotationStroke.Kind? {
+        let relevant = intersection([.shift, .option, .command, .control])
+        if relevant == [.shift, .command] { return .rectangle }
+        if relevant == .shift { return .freehand }
+        return nil
+    }
+}
+
 // MARK: - Non-activating floating panel (never steals focus from apps underneath)
 
 private final class LiveOverlayPanel: NSPanel {
@@ -426,14 +433,14 @@ private final class LiveOverlayPanel: NSPanel {
 @MainActor
 private final class AnnotatorState: ObservableObject {
     @Published var drawModeLocked: Bool = false { didSet { onInteractivityChanged?() } }
-    @Published var shiftHeld: Bool = false { didSet { onInteractivityChanged?() } }
+    @Published var pointerDrawingKind: AnnotationStroke.Kind? { didSet { onInteractivityChanged?() } }
     @Published var strokeCount: Int = 0
     @Published var elapsedSeconds: Int = 0
     @Published var micAuthorized: Bool = false
 
     var onInteractivityChanged: (() -> Void)?
 
-    var isDrawingActive: Bool { drawModeLocked || shiftHeld }
+    var isDrawingActive: Bool { drawModeLocked || pointerDrawingKind != nil }
 
     var elapsedLabel: String {
         String(format: "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
@@ -482,26 +489,29 @@ private final class AnnotatorCanvasView: NSView {
         needsDisplay = true
     }
 
-    func beginPointerStroke(at pt: CGPoint) {
-        activeStroke = AnnotationStroke(color: .coral, lineWidth: 4.0, points: [pt])
+    func beginPointerStroke(at pt: CGPoint, kind: AnnotationStroke.Kind) {
+        activeStroke = AnnotationStroke(points: [pt], kind: kind)
         needsDisplay = true
     }
 
     func extendPointerStroke(to pt: CGPoint) {
-        guard var s = activeStroke else { return }
-        if let last = s.points.last {
+        guard var s = activeStroke, let start = s.points.first, let last = s.points.last else { return }
+        if s.kind == .rectangle {
+            guard pt != last else { return }
+            s.points = [start, pt]
+        } else {
             let dx = pt.x - last.x
             let dy = pt.y - last.y
             guard dx * dx + dy * dy >= 4 else { return }
+            s.points.append(pt)
         }
-        s.points.append(pt)
         activeStroke = s
         needsDisplay = true
     }
 
     func endPointerStroke() {
         if let s = activeStroke {
-            if s.points.count >= 2 {
+            if s.isComplete {
                 strokes.append(s)
                 state.strokeCount = strokes.count
             }
@@ -512,7 +522,7 @@ private final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        beginPointerStroke(at: convert(event.locationInWindow, from: nil))
+        beginPointerStroke(at: convert(event.locationInWindow, from: nil), kind: event.modifierFlags.annotationKind ?? .freehand)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -520,6 +530,7 @@ private final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if activeStroke?.kind == .rectangle { extendPointerStroke(to: convert(event.locationInWindow, from: nil)) }
         endPointerStroke()
     }
 
@@ -557,11 +568,11 @@ private struct AnnotatorHUDView: View {
 
             Divider().frame(height: 14)
 
-            // Shift-to-draw live indicator
+            // Modifier drawing shortcuts and active state
             HStack(spacing: 4) {
                 Image(systemName: "scribble.variable")
                     .font(.system(size: 10.5, weight: .semibold))
-                Text("⇧ draw")
+                Text("⇧ Draw · ⇧⌘ Rectangle")
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             }
             .foregroundStyle(state.isDrawingActive ? Color(red: 0.98, green: 0.27, blue: 0.22) : .secondary)

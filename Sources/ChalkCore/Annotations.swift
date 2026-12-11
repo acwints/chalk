@@ -20,17 +20,35 @@ public struct AnnotationColor: Equatable, Sendable {
     public static let coral = AnnotationColor(red: 0.98, green: 0.27, blue: 0.22)
 }
 
-/// A freehand pen stroke.
+/// An annotation on the recording canvas.
 public struct AnnotationStroke: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case freehand, rectangle
+    }
+
     public var color: AnnotationColor
     public var lineWidth: CGFloat
+    public let kind: Kind
     /// Points in the drawing canvas's own coordinate space (AppKit: origin at the bottom-left of the display).
+    /// For a rectangle these are the two opposing corners.
     public var points: [CGPoint]
 
-    public init(color: AnnotationColor = .coral, lineWidth: CGFloat = 4.0, points: [CGPoint]) {
+    public init(color: AnnotationColor = .coral, lineWidth: CGFloat = 4.0, points: [CGPoint], kind: Kind = .freehand) {
         self.color = color
         self.lineWidth = lineWidth
         self.points = points
+        self.kind = kind
+    }
+
+    public var rectangle: CGRect? {
+        guard kind == .rectangle, let start = points.first, let end = points.last else { return nil }
+        let rect = CGRect(x: min(start.x, end.x), y: min(start.y, end.y),
+                          width: abs(end.x - start.x), height: abs(end.y - start.y))
+        return rect.isEmpty ? nil : rect
+    }
+
+    public var isComplete: Bool {
+        kind == .rectangle ? rectangle != nil : points.count >= 2
     }
 }
 
@@ -64,6 +82,11 @@ public enum FrameImages {
         ctx.setStrokeColor(color)
         ctx.setFillColor(color)
         ctx.setLineWidth(stroke.lineWidth + extraWidth)
+
+        if stroke.kind == .rectangle {
+            if let rect = stroke.rectangle { ctx.stroke(rect) }
+            return
+        }
 
         guard stroke.points.count >= 2 else {
             let p = stroke.points[0]

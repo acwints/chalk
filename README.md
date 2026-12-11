@@ -33,9 +33,9 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 ## macOS
 
-- Screen and microphone recording to `.mp4`
+- Screen and microphone recording to `.mp4`, cropped to the usable display area
 - Webcam bubble in the bottom-right corner, with optional studio light, black background and logo
-- Draw on screen while recording by holding `⇧` and moving the pointer
+- Hold `⇧` and move the pointer to draw freehand, or hold `⇧⌘` to draw a rectangle
 - Live captions, transcribed on your Mac
 - When you stop, the video is copied to the clipboard: `⌘V` attaches it in Slack, Messages, Mail, GitHub and anywhere else that takes files
 
@@ -76,7 +76,8 @@ Quit Arrowclip, delete `/Applications/Arrowclip.app`, and delete `~/Library/Appl
 |---|---|
 | `⌥⇧A` | Start or stop recording |
 | `⌃⇧A` or `esc` | Stop recording |
-| `⇧` + move pointer | Draw while recording |
+| `⇧` + move pointer | Draw freehand while recording |
+| `⇧⌘` + move pointer | Draw a rectangle while recording |
 | `⌥⇧D` | Draw by clicking and dragging; press again to return to the normal pointer |
 
 `esc` is taken over only while a recording is running. The recording controls at the top of the screen (undo, clear, stop, discard) are left out of the video. If macOS ends the screen capture itself, for example when you stop sharing from the menu bar, Arrowclip saves what was recorded so far.
