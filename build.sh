@@ -17,6 +17,8 @@ cp Resources/Arrowclip.icns "$APP/Contents/Resources/Arrowclip.icns"
 cp Resources/Presets/*.png "$APP/Contents/Resources/"
 cp .build/release/Arrowclip "$APP/Contents/MacOS/Arrowclip"
 cp Info.plist "$APP/Contents/Info.plist"
+BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
 
 if [[ -n "${BUNDLE_ID:-}" ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist"

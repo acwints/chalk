@@ -140,7 +140,6 @@ final class RecordingSession {
 
     private func showPreview(format: CaptureFormat) {
         guard CGPreflightScreenCaptureAccess() else {
-            CGRequestScreenCaptureAccess()
             onPermissionRequired?()
             return
         }

@@ -7,7 +7,13 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let session = RecordingSession()
     private let hotkeys = Hotkeys()
-    private let settings = SettingsWindowController()
+    private lazy var onboarding = OnboardingWindowController(
+        onStartRecording: { [weak self] in self?.session.toggle(format: .wide) },
+        onOpenLibrary: { [weak self] in self?.openLibrary() }
+    )
+    private lazy var settings = SettingsWindowController { [weak self] in
+        self?.onboarding.show(reason: .welcome)
+    }
     private let hostedShare = HostedShareWindow()
     private lazy var library = LibraryWindow(store: session.store) { [weak self] video, date, title, directory in
         guard let self, !self.session.isBusy else {
@@ -57,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(shareItem)
         menu.addItem(withTitle: "Open Recordings Folder", action: #selector(openRecordings), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Setup Guide…", action: #selector(openOnboarding), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         loginItem.target = self
         menu.addItem(loginItem)
@@ -68,8 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         session.onActiveChanged = { [weak self] active in self?.recordingChanged(active) }
         session.onRecordingSaved = { [weak self] folder in self?.library.recordingSaved(folder) }
         session.onPermissionRequired = { [weak self] in
-            self?.session.showToast("Grant Screen Recording to Arrowclip in System Settings, then try again")
-            self?.settings.show()
+            self?.onboarding.show(reason: .missingScreenRecording)
+        }
+
+        if UserDefaults.standard.bool(forKey: PermissionMonitor.resumeOnboardingKey) {
+            onboarding.show(reason: .resumedAfterRelaunch)
         }
 
         hotkeys.register(id: HotkeyID.recordDesktop.rawValue, keyCode: kVK_ANSI_A, modifiers: optionKey | shiftKey) { [weak self] in
@@ -92,7 +102,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
-        openLibrary()
+        if onboarding.isVisible { return true }
+        if PermissionMonitor.shouldShowOnLaunch {
+            onboarding.show(reason: .welcome)
+        } else {
+            openLibrary()
+        }
         return true
     }
 
@@ -156,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func recordingChanged(_ active: Bool) {
         item.button?.contentTintColor = session.canDraw ? .systemRed : nil
         if active {
+            onboarding.close()
             hostedShare.close()
             library.pausePlayback()
             hotkeys.register(id: HotkeyID.escape.rawValue, keyCode: kVK_Escape, modifiers: 0) { [weak self] in
@@ -207,6 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !session.isActive else { return }
         library.show()
     }
+
+    @objc private func openOnboarding() { onboarding.show(reason: .welcome) }
 
     @objc private func openSettings() { settings.show() }
 
