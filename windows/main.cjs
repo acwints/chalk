@@ -41,10 +41,10 @@ async function copyFile(path) {
 function updateTray() {
   const recording = active?.phase === 'recording';
   const label = {
-    starting: 'Starting recording…',
-    recording: 'Stop recording',
-    stopping: 'Saving recording…',
-  }[active?.phase] ?? 'Start recording';
+    starting: 'Starting Recording…',
+    recording: 'Stop Recording',
+    stopping: 'Saving Recording…',
+  }[active?.phase] ?? 'Start Recording';
   tray.setToolTip(active ? 'Arrowclip · ' + label : 'Arrowclip');
   tray.setContextMenu(Menu.buildFromTemplate([
     {
@@ -54,18 +54,18 @@ function updateTray() {
       click: toggleRecording,
     },
     {
-      label: active?.drawing ? 'Stop drawing' : 'Draw on screen',
+      label: active?.drawing ? 'Stop Drawing' : 'Draw on Screen',
       accelerator: drawingShortcut ? shortcuts.drawing : undefined,
       enabled: recording,
       click: toggleDrawing,
     },
     {
-      label: 'Undo last stroke',
+      label: 'Undo Last Stroke',
       enabled: recording,
       click: () => active?.window.webContents.send('chalk:undo'),
     },
     {
-      label: 'Clear drawing',
+      label: 'Clear Drawing',
       enabled: recording,
       click: () => active?.window.webContents.send('chalk:clear'),
     },

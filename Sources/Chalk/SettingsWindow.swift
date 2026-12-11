@@ -31,7 +31,7 @@ private struct SettingsView: View {
     var body: some View {
         Form {
             Section("Camera") {
-                Toggle("Show camera in recordings", isOn: $config.camera)
+                Toggle("Show Camera in Recordings", isOn: $config.camera)
                 HStack {
                     Text("Preset")
                     Spacer()
@@ -42,9 +42,9 @@ private struct SettingsView: View {
                     }
                 }
                 .disabled(!config.camera)
-                Toggle("Studio light", isOn: $config.studioLight)
+                Toggle("Studio Light", isOn: $config.studioLight)
                     .disabled(!config.camera)
-                Toggle("Black background", isOn: $config.blackBackground)
+                Toggle("Black Background", isOn: $config.blackBackground)
                     .disabled(!config.camera)
                 HStack {
                     Text("Logo")
@@ -61,7 +61,7 @@ private struct SettingsView: View {
                 .disabled(!config.camera)
             }
             Section("Captions") {
-                Toggle("Show live captions while recording", isOn: $config.liveCaptions)
+                Toggle("Show Live Captions While Recording", isOn: $config.liveCaptions)
             }
             Section("Permissions") {
                 PermissionRow(title: "Screen Recording", granted: CGPreflightScreenCaptureAccess(), pane: "Privacy_ScreenCapture")

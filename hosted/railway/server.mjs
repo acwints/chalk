@@ -53,7 +53,7 @@ function appOrigin() {
 
 function createApp({ pool, storage, origin }) {
   const app = new Hono()
-  const auth = createAuth(pool, origin)
+  const { auth, providers } = createAuth(pool, origin)
   const requireUser = async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!session?.user?.emailVerified) return c.json({ error: 'Sign in to continue.' }, 401)
@@ -79,10 +79,20 @@ function createApp({ pool, storage, origin }) {
   }))
 
   const handleAuth = c => auth.handler(c.req.raw)
+  app.get('/api/oauth/providers', c => c.json(providers))
   app.get('/api/auth/get-session', handleAuth)
   app.post('/api/auth/email-otp/send-verification-otp', handleAuth)
   app.post('/api/auth/sign-in/email-otp', handleAuth)
   app.post('/api/auth/sign-out', handleAuth)
+  if (providers.google) {
+    app.post('/api/auth/sign-in/social', handleAuth)
+    app.get('/api/auth/callback/google', handleAuth)
+  }
+  if (providers.google || providers.emailCode) {
+    app.post('/api/auth/device/code', handleAuth)
+    app.post('/api/auth/device/approve', handleAuth)
+  }
+  app.post('/api/auth/device/token', handleAuth)
   workspaceRoutes(app, { pool, requireUser })
   recordingRoutes(app, { pool, requireUser, auth, storage })
 
@@ -117,9 +127,14 @@ const storage = {
 
 await migrate(pool)
 
+async function cleanup() {
+  await pool.query('delete from "deviceCode" where "expiresAt" < now()')
+  return cleanupRecordings({ pool, storage })
+}
+
 if (mode === 'cleanup') {
   try {
-    const removed = await cleanupRecordings({ pool, storage })
+    const removed = await cleanup()
     console.log('Arrowclip recording cleanup complete:', removed)
   } finally {
     storage.client.destroy()
@@ -137,7 +152,7 @@ if (mode === 'cleanup') {
   if (origin.protocol === 'https:') {
     const scheduleCleanup = () => {
       cleanupTimer = setTimeout(() => {
-        cleanupJob = cleanupRecordings({ pool, storage }).then(({ failed }) => {
+        cleanupJob = cleanup().then(({ failed }) => {
           if (failed) console.error('Arrowclip recording cleanup will retry:', failed)
         }).catch(() => console.error('Arrowclip recording cleanup failed')).finally(() => {
           if (!stopping) scheduleCleanup()

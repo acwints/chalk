@@ -6,14 +6,14 @@ An open-source screen recorder with on-screen drawing and live captions on macOS
 
 The optional hosted beta provides a private workspace library, browser playback, and revocable viewing links. On Mac, choose **Copy Share Link…** from the Arrowclip menu after recording. Sign in, choose a workspace, and confirm the upload. Arrowclip copies the unlisted viewing link when it is ready. You can also upload an MP4 or WebM and a plain-text transcript from the browser. The planned subscription is **US$7.95 per seat per month**.
 
-[Product plan](HOSTED_PLAN.md) · [Run Hosted locally](hosted/README.md)
+[Open Hosted Workspace](https://arrowclip.com/app/) · [Run Hosted Locally](hosted/README.md) · [Product Plan](HOSTED_PLAN.md)
 
 ## Windows
 
 Requires Windows 11 on a 64-bit Intel or AMD PC. Download `Arrowclip-<version>-windows-x64.zip` from [GitHub Releases](https://github.com/acwints/chalk/releases/latest), extract the whole ZIP, and open `Arrowclip.exe` inside `Arrowclip-win32-x64`. The Arrowclip icon appears in the system tray. Windows may show a SmartScreen warning because the executable is unsigned.
 
-- Use **Start recording** or `Alt+Shift+A` to record the display under the pointer. The tray menu has microphone and webcam toggles.
-- Use **Draw on screen** or `Alt+Shift+D` while recording, then click and drag to draw. Use the same shortcut to return to the normal pointer. Undo and clear are in the tray menu.
+- Use **Start Recording** or `Alt+Shift+A` to record the display under the pointer. The tray menu has microphone and webcam toggles.
+- Use **Draw on Screen** or `Alt+Shift+D` while recording, then click and drag to draw. Use the same shortcut to return to the normal pointer. Undo and clear are in the tray menu.
 - When you stop, Arrowclip saves the video in `Videos/Chalk` and copies the file to your clipboard. Choose **Copy Last Audio** to paste the separate mic track as an attachment in apps that accept pasted files. Use **Open Recordings Folder** to find both files.
 - Recordings stay on your PC. Arrowclip saves MP4 video and M4A audio when those encoders are available, with WebM as a fallback. Live captions, transcripts, and webcam effects are macOS features.
 

@@ -41,7 +41,7 @@ final class HostedShareWindow: NSObject, NSWindowDelegate {
 
 @MainActor
 private final class HostedShareModel: ObservableObject {
-    enum Step { case loading, email, code, workspace, uploading, shared }
+    enum Step { case loading, signIn, browser, email, code, workspace, uploading, shared }
 
     @Published private(set) var step: Step = .loading
     @Published private(set) var busy = false
@@ -51,6 +51,8 @@ private final class HostedShareModel: ObservableObject {
     @Published private(set) var link: URL?
     @Published private(set) var copied = false
     @Published private(set) var progress: Double = 0
+    @Published private(set) var signInMethods: HostedSignInMethods?
+    @Published private(set) var browserCode = ""
     @Published var email = ""
     @Published var code = ""
     @Published var title: String
@@ -71,12 +73,31 @@ private final class HostedShareModel: ObservableObject {
     init(api: HostedShareAPI, video: URL, createdAt: Date) {
         self.api = api
         self.video = video
-        title = "Screen recording · \(createdAt.formatted(date: .abbreviated, time: .shortened))"
+        title = "Screen Recording · \(createdAt.formatted(date: .abbreviated, time: .shortened))"
     }
 
     func loadWorkspaces() {
         run {
             try await self.refreshWorkspaces()
+        }
+    }
+
+    func openBrowserSignIn() {
+        run {
+            let signIn = try await self.api.beginBrowserSignIn()
+            try Task.checkCancellation()
+            self.browserCode = signIn.userCode
+            self.step = .browser
+            do {
+                guard NSWorkspace.shared.open(signIn.verificationUriComplete) else {
+                    throw HostedShareFailure(message: "Could not open your browser. Try again.")
+                }
+                try await self.api.finishBrowserSignIn(signIn)
+                try await self.refreshWorkspaces()
+            } catch {
+                self.step = .signIn
+                throw error
+            }
         }
     }
 
@@ -114,7 +135,10 @@ private final class HostedShareModel: ObservableObject {
             selectedWorkspace = listed.first?.id
             step = .workspace
         } catch let failure as HostedShareFailure where failure.status == 401 {
-            step = .email
+            let available = try await api.signInMethods()
+            try Task.checkCancellation()
+            signInMethods = available
+            step = available.google || !available.emailCode ? .signIn : .email
         }
     }
 
@@ -180,8 +204,8 @@ private final class HostedShareModel: ObservableObject {
                 self.copyLink()
             } catch let failure as HostedShareFailure where failure.status == 401 {
                 self.discardDraft()
-                self.step = .email
-                throw failure
+                try await self.refreshWorkspaces()
+                throw HostedShareFailure(message: "Your session expired. Sign in again to share.")
             } catch {
                 self.step = .workspace
                 throw error
@@ -252,13 +276,30 @@ private struct HostedShareView: View {
             Group {
                 switch model.step {
                 case .loading:
-                    if model.busy { ProgressView("Loading workspace…") }
+                    if model.busy { ProgressView("Loading Workspace…") }
+                case .signIn:
+                    if model.signInMethods?.google == true {
+                        Text("Sign in to upload this recording and copy a viewing link.")
+                        if model.signInMethods?.emailCode == true {
+                            Button("Use an Email Code", action: model.changeEmail)
+                                .disabled(model.busy)
+                        }
+                    } else {
+                        Text("Hosted sign-in is currently unavailable. Try again later.")
+                    }
+                case .browser:
+                    ProgressView("Waiting for Browser Sign In…")
+                    LabeledContent("Connection Code", value: model.browserCode)
+                        .monospacedDigit()
+                        .textSelection(.enabled)
+                    Text("Match this code in your browser before connecting.")
+                        .foregroundStyle(.secondary)
                 case .email:
                     TextField("Email", text: $model.email)
                         .textContentType(.emailAddress)
                         .disabled(model.busy)
                 case .code:
-                    SecureField("Sign-in code", text: $model.code)
+                    SecureField("Sign-In Code", text: $model.code)
                         .textContentType(.oneTimeCode)
                         .disabled(model.busy)
                     Button("Change Email", action: model.changeEmail)
@@ -270,7 +311,7 @@ private struct HostedShareView: View {
                                  value: model.progress, total: 1)
                     Text(model.title).lineLimit(2).foregroundStyle(.secondary)
                 case .shared:
-                    Text(model.copied ? "Link copied" : "Viewing link")
+                    Text(model.copied ? "Link Copied" : "Viewing Link")
                         .font(.headline)
                     if let link = model.link {
                         Text(link.absoluteString)
@@ -297,9 +338,9 @@ private struct HostedShareView: View {
 
     private var shareDetails: some View {
         Group {
-            TextField("Recording title", text: $model.title)
+            TextField("Recording Title", text: $model.title)
             if model.workspaces.isEmpty {
-                TextField("New workspace name", text: $model.workspaceName)
+                TextField("New Workspace Name", text: $model.workspaceName)
             } else if model.workspaces.count == 1, let workspace = model.workspaces.first {
                 LabeledContent("Workspace", value: workspace.name)
             } else {
@@ -324,8 +365,17 @@ private struct HostedShareView: View {
     @ViewBuilder
     private var primaryButton: some View {
         switch model.step {
+        case .signIn:
+            if model.signInMethods?.google == true {
+                Button("Sign In with Google", action: model.openBrowserSignIn)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.busy)
+            } else {
+                Button("Retry", action: model.loadWorkspaces)
+                    .disabled(model.busy)
+            }
         case .email:
-            Button("Email Sign-in Code", action: model.sendCode)
+            Button("Email Sign-In Code", action: model.sendCode)
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.busy || !model.email.contains("@"))
         case .code:
@@ -345,7 +395,7 @@ private struct HostedShareView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.busy)
             }
-        case .uploading:
+        case .browser, .uploading:
             EmptyView()
         }
     }

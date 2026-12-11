@@ -7,11 +7,43 @@ struct HostedWorkspace: Decodable, Identifiable, Sendable {
 
 struct HostedShareFailure: LocalizedError {
     var status: Int? = nil
+    var code: String? = nil
     let message: String
     var errorDescription: String? { message }
 }
 
-/// The session and its sign-in cookies are kept in memory for this app launch.
+struct HostedSignInMethods: Decodable, Sendable {
+    let google: Bool
+    let emailCode: Bool
+}
+
+struct HostedBrowserSignIn: Decodable, Sendable {
+    let deviceCode: String
+    let userCode: String
+    let verificationUriComplete: URL
+    let expiresIn: Int
+    let interval: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceCode = "device_code"
+        case userCode = "user_code"
+        case verificationUriComplete = "verification_uri_complete"
+        case expiresIn = "expires_in"
+        case interval
+    }
+
+    func browserURL(for origin: URL) throws -> URL {
+        guard let url = URLComponents(url: verificationUriComplete, resolvingAgainstBaseURL: false),
+              url.scheme == origin.scheme, url.host == origin.host, url.port == origin.port,
+              url.user == nil, url.password == nil, url.path == "/app/", url.fragment == nil,
+              url.queryItems == [URLQueryItem(name: "user_code", value: userCode)] else {
+            throw HostedShareFailure(message: "Arrowclip returned an invalid sign-in link. Try again.")
+        }
+        return verificationUriComplete
+    }
+}
+
+/// The session token and sign-in cookies are kept in memory for this app launch.
 actor HostedShareAPI {
     static let origin = URL(string: "https://arrowclip.com")!
     static let maxVideoBytes = 250 * 1024 * 1024
@@ -19,6 +51,7 @@ actor HostedShareAPI {
     private let origin: URL
     private let api: URLSession
     private let storage: URLSession
+    private var sessionToken: String?
 
     init(origin: URL = HostedShareAPI.origin) {
         self.origin = origin
@@ -43,6 +76,57 @@ actor HostedShareAPI {
 
     func signIn(email: String, code: String) async throws {
         _ = try await request("auth/sign-in/email-otp", method: "POST", body: ["email": email, "otp": code])
+    }
+
+    func signInMethods() async throws -> HostedSignInMethods {
+        do {
+            return try decode(HostedSignInMethods.self, from: await request("oauth/providers"))
+        } catch let failure as HostedShareFailure where failure.status == 404 {
+            return HostedSignInMethods(google: false, emailCode: true)
+        }
+    }
+
+    func beginBrowserSignIn() async throws -> HostedBrowserSignIn {
+        let data = try await request("auth/device/code", method: "POST", body: ["client_id": "arrowclip-mac"])
+        let signIn = try decode(HostedBrowserSignIn.self, from: data)
+        _ = try signIn.browserURL(for: origin)
+        guard !signIn.deviceCode.isEmpty, !signIn.userCode.isEmpty,
+              (1...900).contains(signIn.expiresIn), (1...60).contains(signIn.interval) else {
+            throw HostedShareFailure(message: "Arrowclip returned invalid sign-in details. Try again.")
+        }
+        return signIn
+    }
+
+    func finishBrowserSignIn(_ signIn: HostedBrowserSignIn) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(signIn.expiresIn)
+        var interval = signIn.interval
+        while clock.now + .seconds(interval) < deadline {
+            try await Task.sleep(for: .seconds(interval))
+            do {
+                let data = try await request("auth/device/token", method: "POST", body: [
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                    "device_code": signIn.deviceCode,
+                    "client_id": "arrowclip-mac",
+                ])
+                let token = try decode(DeviceToken.self, from: data).accessToken
+                guard !token.isEmpty else {
+                    throw HostedShareFailure(message: "Arrowclip returned an invalid session. Sign in again.")
+                }
+                try Task.checkCancellation()
+                sessionToken = token
+                return
+            } catch let failure as HostedShareFailure {
+                switch failure.code {
+                case "authorization_pending": continue
+                case "slow_down": interval += 5
+                case "expired_token": throw HostedShareFailure(message: "This sign-in code expired. Start a new sign-in.")
+                case "access_denied": throw HostedShareFailure(message: "The browser declined this sign-in. Try again.")
+                default: throw failure
+                }
+            }
+        }
+        throw HostedShareFailure(message: "This sign-in code expired. Start a new sign-in.")
     }
 
     func workspaces() async throws -> [HostedWorkspace] {
@@ -128,6 +212,8 @@ actor HostedShareAPI {
         var request = URLRequest(url: origin.appendingPathComponent("api").appendingPathComponent(path))
         request.httpMethod = method
         request.setValue(origin.absoluteString, forHTTPHeaderField: "Origin")
+        let token = sessionToken
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -137,10 +223,13 @@ actor HostedShareAPI {
             throw HostedShareFailure(message: "Could not connect to Arrowclip. Try again.")
         }
         guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 401, sessionToken == token { sessionToken = nil }
             let detail = try? JSONDecoder().decode(ServerFailure.self, from: data)
             throw HostedShareFailure(
                 status: http.statusCode,
-                message: detail?.message ?? detail?.error ?? "Arrowclip could not complete the request. Try again."
+                code: detail?.error,
+                message: detail?.message ?? detail?.errorDescription ?? detail?.error
+                    ?? "Arrowclip could not complete the request. Try again."
             )
         }
         return data
@@ -155,7 +244,19 @@ actor HostedShareAPI {
     }
 
     private struct NewRecording: Decodable { let id: UUID }
-    private struct ServerFailure: Decodable { let message: String?; let error: String? }
+    private struct DeviceToken: Decodable {
+        let accessToken: String
+        private enum CodingKeys: String, CodingKey { case accessToken = "access_token" }
+    }
+    private struct ServerFailure: Decodable {
+        let message: String?
+        let error: String?
+        let errorDescription: String?
+        private enum CodingKeys: String, CodingKey {
+            case message, error
+            case errorDescription = "error_description"
+        }
+    }
 }
 
 struct UploadPlan: Decodable {

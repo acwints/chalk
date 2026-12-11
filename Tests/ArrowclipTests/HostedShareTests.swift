@@ -32,4 +32,22 @@ final class HostedShareTests: XCTestCase {
 
         XCTAssertThrowsError(try plan.missingParts(byteCount: 16, origin: HostedShareAPI.origin))
     }
+
+    func testBrowserSignInOpensOnlyTheMatchingArrowclipConnection() throws {
+        let origin = HostedShareAPI.origin
+        let matchingURL = origin.appendingPathComponent("app/").absoluteString + "?user_code=ABCD-1234"
+        for (url, valid) in [
+            (matchingURL, true),
+            ("https://other.example/app/?user_code=ABCD-1234", false),
+            ("https://arrowclip.com/app/?user_code=ABCD-1234&returnTo=https://other.example", false),
+            ("https://arrowclip.com/app/?user_code=OTHER", false),
+        ] {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "device_code": "secret", "user_code": "ABCD-1234", "verification_uri_complete": url,
+                "expires_in": 600, "interval": 5,
+            ])
+            let signIn = try JSONDecoder().decode(HostedBrowserSignIn.self, from: data)
+            XCTAssertEqual((try? signIn.browserURL(for: origin))?.absoluteString, valid ? matchingURL : nil)
+        }
+    }
 }
