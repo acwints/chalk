@@ -52,6 +52,7 @@ final class RecordingSession {
     }
     private var takes: [UUID: Take] = [:]
     private var lastSavedDuration: Double = 0
+    private var lastSavedBytes: Int64 = 0
     private var preview: CapturePreview?
     private var previewDisplay: PreviewDisplay?
     private var countdown: Task<Void, Never>?
@@ -289,7 +290,14 @@ final class RecordingSession {
             case .streamEnded: showToast("Screen sharing stopped — saving the recording")
             case .saved:
                 let secs = max(1, Int(lastSavedDuration.rounded()))
-                showToast(String(format: "Video copied (%d:%02d) — ⌘V to paste", secs / 60, secs % 60))
+                let time = String(format: "%d:%02d", secs / 60, secs % 60)
+                let mb = Double(lastSavedBytes) / 1_000_000
+                let size = mb >= 1 ? String(format: " · %.0f MB", mb) : ""
+                if lastSavedBytes > 50_000_000 {
+                    showToast("Video copied (\(time)\(size)) — use Copy Share Link for >50 MB")
+                } else {
+                    showToast("Video copied (\(time)\(size)) — ⌘V to paste")
+                }
             }
         }
     }
@@ -370,6 +378,7 @@ final class RecordingSession {
         pb.clearContents()
         pb.writeObjects([recorded.videoURL as NSURL])
         lastSavedDuration = recorded.durationSeconds
+        lastSavedBytes = Int64((try? recorded.videoURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
     }
 
     private func showRecordingUI(on screen: NSScreen, canvasFrame: CGRect) {

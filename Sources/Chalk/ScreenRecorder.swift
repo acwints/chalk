@@ -264,12 +264,16 @@ private final class StreamFrameCollector: NSObject, SCStreamOutput, SCStreamDele
 
     init(outputURL: URL, width: Int, height: Int, recordAudio: Bool) throws {
         self.writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        self.writer.shouldOptimizeForNetworkUse = true
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 5_500_000,
+                AVVideoAverageBitRateKey: 1_500_000,
+                AVVideoMaxKeyFrameIntervalKey: 120,
+                AVVideoExpectedSourceFrameRateKey: 30,
+                AVVideoAllowFrameReorderingKey: true,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
             ],
         ]
@@ -283,7 +287,7 @@ private final class StreamFrameCollector: NSObject, SCStreamOutput, SCStreamDele
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVNumberOfChannelsKey: 1,
                 AVSampleRateKey: 48_000,
-                AVEncoderBitRateKey: 96_000,
+                AVEncoderBitRateKey: 64_000,
             ]
             let aInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
             aInput.expectsMediaDataInRealTime = true
