@@ -7,13 +7,14 @@ import ChalkCore
 final class CapturePreview: NSObject {
     private let panel: CapturePreviewPanel
     private let guide: CaptureGuideView
-    private let displayArea: CGRect
+    private let screenArea: CGRect
+    private let usableArea: CGRect
     private let onStartNow: () -> Void
     private let onCancel: () -> Void
     private let onFormatChanged: (CaptureFormat) -> Void
     private let onAdjusted: () -> Void
     private let onDragChanged: (Bool) -> Void
-    private let formats = NSSegmentedControl(labels: ["Desktop", "Portrait (9:16)", "Custom"], trackingMode: .selectOne, target: nil, action: nil)
+    private let formats = NSSegmentedControl(labels: ["Desktop", "Portrait", "Custom"], trackingMode: .selectOne, target: nil, action: nil)
     private let startNow = NSButton(title: "Start Now", target: nil, action: nil)
     private let controls = NSStackView()
     private let toolbar = NSVisualEffectView()
@@ -44,32 +45,34 @@ final class CapturePreview: NSObject {
         onAdjusted: @escaping () -> Void,
         onDragChanged: @escaping (Bool) -> Void
     ) {
-        let visible = screen.frame.intersection(screen.visibleFrame)
-        let area = visible.isEmpty ? screen.frame : visible
-        displayArea = area
+        let full = screen.frame
+        let visible = full.intersection(screen.visibleFrame)
+        let usable = visible.isEmpty ? full : visible
+        screenArea = full
+        usableArea = usable
         self.format = format
         self.onStartNow = onStartNow
         self.onCancel = onCancel
         self.onFormatChanged = onFormatChanged
         self.onAdjusted = onAdjusted
         self.onDragChanged = onDragChanged
-        center = CGPoint(x: area.midX, y: area.midY)
+        center = CGPoint(x: usable.midX, y: usable.midY)
         if let initialCustomFrame {
-            customFrame = VideoGeometry.clampCustomFrame(initialCustomFrame, in: area)
+            customFrame = VideoGeometry.clampCustomFrame(initialCustomFrame, in: full)
         } else {
-            customFrame = VideoGeometry.captureFrame(format: .custom, in: area)
+            customFrame = VideoGeometry.captureFrame(format: .custom, in: usable)
         }
-        captureFrame = format == .custom ? customFrame : VideoGeometry.captureFrame(format: format, in: area)
-        guide = CaptureGuideView(frame: CGRect(origin: .zero, size: area.size))
+        captureFrame = format == .custom ? customFrame : VideoGeometry.captureFrame(format: format, in: usable)
+        guide = CaptureGuideView(frame: CGRect(origin: .zero, size: full.size))
         panel = CapturePreviewPanel(
-            contentRect: area,
+            contentRect: full,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         super.init()
 
-        panel.setFrame(area, display: false)
+        panel.setFrame(full, display: false)
         panel.title = "Recording Preview"
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 11)
         panel.isOpaque = false
@@ -168,37 +171,37 @@ final class CapturePreview: NSObject {
     private func move(to localPoint: CGPoint) {
         guard !isClosed else { return }
         if format == .portrait {
-            center = CGPoint(x: localPoint.x + displayArea.minX, y: localPoint.y + displayArea.minY)
+            center = CGPoint(x: localPoint.x + screenArea.minX, y: localPoint.y + screenArea.minY)
             updateFrame()
         } else if format == .custom {
-            let screenCenter = CGPoint(x: localPoint.x + displayArea.minX, y: localPoint.y + displayArea.minY)
+            let screenCenter = CGPoint(x: localPoint.x + screenArea.minX, y: localPoint.y + screenArea.minY)
             let moved = CGRect(
                 x: screenCenter.x - customFrame.width / 2,
                 y: screenCenter.y - customFrame.height / 2,
                 width: customFrame.width,
                 height: customFrame.height
             )
-            customFrame = VideoGeometry.clampCustomFrame(moved, in: displayArea)
+            customFrame = VideoGeometry.clampCustomFrame(moved, in: screenArea)
             updateFrame()
         }
     }
 
     private func resizeCustom(to localRect: CGRect) {
         guard !isClosed, format == .custom else { return }
-        let screenRect = localRect.offsetBy(dx: displayArea.minX, dy: displayArea.minY)
-        customFrame = VideoGeometry.clampCustomFrame(screenRect, in: displayArea)
+        let screenRect = localRect.offsetBy(dx: screenArea.minX, dy: screenArea.minY)
+        customFrame = VideoGeometry.clampCustomFrame(screenRect, in: screenArea)
         updateFrame()
     }
 
     private func updateFrame() {
         if format == .custom {
-            customFrame = VideoGeometry.clampCustomFrame(customFrame, in: displayArea)
+            customFrame = VideoGeometry.clampCustomFrame(customFrame, in: screenArea)
             captureFrame = customFrame
         } else {
-            captureFrame = VideoGeometry.captureFrame(format: format, in: displayArea, center: center)
+            captureFrame = VideoGeometry.captureFrame(format: format, in: usableArea, center: center)
             if format == .portrait { center = CGPoint(x: captureFrame.midX, y: captureFrame.midY) }
         }
-        let local = captureFrame.offsetBy(dx: -displayArea.minX, dy: -displayArea.minY)
+        let local = captureFrame.offsetBy(dx: -screenArea.minX, dy: -screenArea.minY)
         guide.captureFrame = local
         guide.mode = format == .custom ? .custom : (format == .portrait ? .portrait : .fixed)
         if !countdownBadge.isHidden { positionCountdownBadge() }
@@ -233,6 +236,10 @@ final class CapturePreview: NSObject {
 
     private func configureControls() {
         formats.setAccessibilityLabel("Recording Format")
+        formats.segmentDistribution = .fillEqually
+        for index in 0..<formats.segmentCount {
+            formats.setWidth(82, forSegment: index)
+        }
         formats.selectedSegment = Self.segment(for: format)
         formats.target = self
         formats.action = #selector(formatChanged)
@@ -275,8 +282,9 @@ final class CapturePreview: NSObject {
         let padding = CGPoint(x: 12, y: 9)
         let width = size.width + padding.x * 2
         let height = size.height + padding.y * 2
+        let usableLocal = usableArea.offsetBy(dx: -screenArea.minX, dy: -screenArea.minY)
         controls.frame = CGRect(origin: padding, size: size)
-        toolbar.frame = CGRect(x: guide.bounds.midX - width / 2, y: guide.bounds.maxY - height - 16,
+        toolbar.frame = CGRect(x: usableLocal.midX - width / 2, y: usableLocal.maxY - height - 16,
                                width: width, height: height)
     }
 
@@ -392,8 +400,11 @@ private final class CaptureGuideView: NSView {
             CGPoint(x: captureFrame.maxX, y: captureFrame.maxY),
         ]
         let size: CGFloat = 10
+        let half = size / 2
         for pt in points {
-            let rect = CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)
+            let cx = min(max(pt.x, bounds.minX + half), bounds.maxX - half)
+            let cy = min(max(pt.y, bounds.minY + half), bounds.maxY - half)
+            let rect = CGRect(x: cx - half, y: cy - half, width: size, height: size)
             let path = CGPath(roundedRect: rect, cornerWidth: 3, cornerHeight: 3, transform: nil)
             ctx.addPath(path)
             ctx.setFillColor(NSColor.white.cgColor)

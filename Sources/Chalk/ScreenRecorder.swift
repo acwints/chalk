@@ -66,12 +66,13 @@ final class ScreenRecorder {
         }
 
         let dockLayer = Int(CGWindowLevelForKey(.dockWindow))
+        let excludeDock = format != .custom
         let excludedWindows = content.windows.filter {
             excludedWindowIDs.contains($0.windowID)
-                || ($0.owningApplication?.bundleIdentifier == "com.apple.dock" && $0.windowLayer == dockLayer)
+                || (excludeDock && $0.owningApplication?.bundleIdentifier == "com.apple.dock" && $0.windowLayer == dockLayer)
         }
         let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
-        filter.includeMenuBar = false
+        filter.includeMenuBar = format == .custom
 
         let size = VideoGeometry.size(points: sourceRect.size, scale: backingScale, format: format)
 
