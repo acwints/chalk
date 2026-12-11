@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, post, type User } from './api'
+import { api, post, type User, type Workspace } from './api'
 import googleMark from './google-g.png'
 import { ErrorMessage, useAction } from './ui'
 
@@ -25,7 +25,7 @@ export function SignIn({ joining, deviceCode, onSignedIn }: {
   const [showEmail, setShowEmail] = useState(false)
   const [redirecting, setRedirecting] = useState(false)
   const [callbackError, setCallbackError] = useState(googleCallbackError)
-  const title = deviceCode !== null ? 'Sign In to Connect Your Mac' : joining ? 'Sign In to Join a Workspace' : 'Sign In to Arrowclip'
+  const title = deviceCode !== null ? 'Sign In To Connect Your Mac' : joining ? 'Sign In To Join A Workspace' : 'Sign In To Arrowclip'
 
   useEffect(() => {
     const request = new AbortController()
@@ -69,29 +69,30 @@ export function SignIn({ joining, deviceCode, onSignedIn }: {
 
   return <main className="auth-panel stack" aria-labelledby="sign-in-title">
     <h1 id="sign-in-title">{title}</h1>
+    {!joining && <p className="muted">New accounts start a 7-day free trial. No card needed.</p>}
     {loadError ? <>
       <ErrorMessage>{loadError}</ErrorMessage>
-      <button type="button" onClick={() => {
+      <button className="button" type="button" onClick={() => {
         setLoadError('')
         setAttempt(current => current + 1)
       }}>Try Again</button>
     </> : !methods ? <p className="muted" role="status">Loading sign-in options…</p> :
       !methods.google && !methods.emailCode ? <>
         <ErrorMessage>Sign-in is unavailable right now. Try again later.</ErrorMessage>
-        <a className="control" href="/">Back to Arrowclip</a>
+        <a className="button" href="/">Back To Arrowclip</a>
       </> : <>
         {methods.google && !showEmail && <>
-          <button className="google-button" type="button" disabled={google.busy || redirecting} onClick={continueWithGoogle}>
+          <button className="button google-button" type="button" disabled={google.busy || redirecting} onClick={continueWithGoogle}>
             <img src={googleMark} width="18" height="18" alt="" />
-            {google.busy || redirecting ? 'Opening Google…' : 'Continue with Google'}
+            {google.busy || redirecting ? 'Opening Google…' : 'Continue With Google'}
           </button>
           <ErrorMessage>{google.error || callbackError}</ErrorMessage>
         </>}
         {methods.emailCode && (showEmail || !methods.google ? <>
           <EmailSignIn onSignedIn={onSignedIn} autoFocus={showEmail} />
-          {methods.google && <button className="text-button" type="button" onClick={() => setShowEmail(false)}>Other Sign-In Options</button>}
-        </> : <button className="text-button" type="button" disabled={google.busy || redirecting}
-          onClick={() => setShowEmail(true)}>Use an Email Code</button>)}
+          {methods.google && <button className="button quiet" type="button" onClick={() => setShowEmail(false)}>Other Sign-In Options</button>}
+        </> : <button className="button quiet" type="button" disabled={google.busy || redirecting}
+          onClick={() => setShowEmail(true)}>Use An Email Code</button>)}
       </>}
     <footer className="auth-legal"><a href="/privacy/">Privacy</a></footer>
   </main>
@@ -120,21 +121,21 @@ function EmailSignIn({ onSignedIn, autoFocus }: { onSignedIn: (user: User) => vo
   }}>
     {codeSent ? <>
       <p className="muted" role="status">Enter the {sentCount > 1 && 'new '}code sent to <strong>{email}</strong>.</p>
-      <label>Sign-In Code
-        <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus />
+      <label className="field">Sign-In Code
+        <input className="input" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus />
       </label>
-    </> : <label>Email
-      <input type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.currentTarget.value)}
+    </> : <label className="field">Email
+      <input className="input" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.currentTarget.value)}
         required autoFocus={autoFocus} />
     </label>}
     <ErrorMessage>{action.error}</ErrorMessage>
-    <button type="submit" className="primary" disabled={action.busy}>{codeSent ? 'Sign In' : 'Send Sign-In Code'}</button>
+    <button type="submit" className="button primary" disabled={action.busy}>{codeSent ? 'Sign In' : 'Send Sign-In Code'}</button>
     {codeSent && <div className="form-actions">
-      <button className="text-button" type="button" disabled={action.busy} onClick={() => {
+      <button className="button quiet" type="button" disabled={action.busy} onClick={() => {
         action.clear()
         setSentCount(0)
       }}>Change Email</button>
-      <button className="text-button" type="button" disabled={action.busy} onClick={() => void action.run(sendCode)}>Resend Code</button>
+      <button className="button quiet" type="button" disabled={action.busy} onClick={() => void action.run(sendCode)}>Resend Code</button>
     </div>}
   </form>
 }
@@ -147,19 +148,21 @@ export function ConnectMac({ code, user }: { code: string; user: User }) {
     <h1 id="connect-title">{connected ? 'Mac Connected' : 'Connect Your Mac'}</h1>
     {connected ? <>
       <p role="status">Return to the Arrowclip app on your Mac.</p>
-      <a className="control" href="/app/">Open Workspace</a>
+      <a className="button" href="/app/">Open Workspace</a>
     </> : <>
       <p>Confirm this code matches the one in Arrowclip on your Mac.</p>
       <p className="device-code">{code}</p>
       <p className="muted">Connecting as <strong>{user.email}</strong></p>
       <ErrorMessage>{action.error}</ErrorMessage>
       <div className="row">
-        <button className="primary" type="button" disabled={action.busy} onClick={() => void action.run(async () => {
+        <button className="button primary" type="button" disabled={action.busy} onClick={() => void action.run(async () => {
+          // A new account gets its workspace here, so the Mac app has somewhere to upload without a naming step.
+          if (!(await api<Workspace[]>('/workspaces')).length) await post('/workspaces')
           const result = await post<{ success?: boolean }>('/auth/device/approve', { userCode: code })
           if (!result.success) throw new Error('Could not connect your Mac. Start again from the Arrowclip app.')
           setConnected(true)
         })}>{action.busy ? 'Connecting…' : 'Connect Mac'}</button>
-        <a className="control" href="/app/">Cancel</a>
+        <a className="button" href="/app/">Cancel</a>
       </div>
     </>}
   </main>

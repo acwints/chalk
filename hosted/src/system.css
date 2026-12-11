@@ -1,0 +1,160 @@
+/* Arrowclip's shared system: type, controls and the mark. The site and the workspace both start here. */
+@import "./tokens.css";
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-control-rule) var(--color-paper); -webkit-text-size-adjust: 100%; }
+::selection { background: var(--color-selection); color: var(--color-ink); }
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  caret-color: var(--color-coral);
+  font: 1rem/1.55 var(--font-body);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p, dl, dd, figure, ul, ol { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+img, video { max-width: 100%; }
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The mark and wordmark */
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  flex: none;
+  color: inherit;
+  font: 700 1.3rem/1 var(--font-display);
+  letter-spacing: -.03em;
+  text-decoration: none;
+}
+.wordmark svg { display: block; flex: none; width: 1.55em; height: 1.55em; }
+.mark-tile { fill: var(--color-coral); }
+.mark-dot { fill: var(--color-paper); }
+.mark-stroke { fill: none; stroke: var(--color-paper); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Buttons: one shape, four weights */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid var(--color-control-rule);
+  border-radius: var(--radius-control);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), scale 140ms var(--ease-out);
+}
+.button:hover { background: var(--color-tint); border-color: var(--color-ink); }
+.button:active { scale: .97; }
+.button svg { flex: none; }
+
+.button.primary { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-paper); }
+.button.primary:hover { background: var(--color-night-raised); }
+.button.signal { border-color: var(--color-coral); background: var(--color-coral); color: var(--color-coral-ink); }
+.button.signal:hover { border-color: var(--color-coral-hover); background: var(--color-coral-hover); }
+.button.signal:active { background: var(--color-coral-active); }
+.button.quiet { border-color: transparent; background: transparent; }
+.button.quiet:hover { background: var(--color-tint); border-color: transparent; }
+.button.danger { color: var(--color-danger); }
+.button.danger:hover { background: var(--color-danger-surface); }
+.button.large { min-height: 52px; padding-inline: 1.375rem; font-size: 1rem; }
+
+.button:disabled, .button[aria-disabled="true"] {
+  border-color: var(--color-rule);
+  background: var(--color-disabled);
+  color: var(--color-disabled-ink);
+  cursor: not-allowed;
+  scale: none;
+}
+
+/* Fields */
+.field { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; font-weight: 600; }
+.field small { color: var(--color-muted); font-weight: 400; }
+.input, .select select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 1px solid var(--color-control-rule);
+  border-radius: var(--radius-control);
+  background: var(--color-paper);
+  font-size: 1rem;
+  font-weight: 400;
+  transition: border-color 140ms var(--ease-out);
+}
+.input:hover, .select select:hover { border-color: var(--color-ink); }
+.input[readonly] { background: var(--color-recess); }
+.input:disabled { background: var(--color-disabled); color: var(--color-disabled-ink); cursor: not-allowed; }
+
+/* Dropdowns keep their chevron 14px inside the border and reserve room for it. */
+.select { position: relative; display: block; min-width: 0; }
+.select select { appearance: none; padding-inline-end: 2.5rem; text-overflow: ellipsis; cursor: pointer; }
+.select::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 14px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 1.75px solid var(--color-muted);
+  border-bottom: 1.75px solid var(--color-muted);
+  translate: 0 -70%;
+  rotate: 45deg;
+  pointer-events: none;
+}
+
+/* Tags state a fact about a row; they are never decoration. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-height: 1.5rem;
+  padding: 0 .5rem;
+  border-radius: 999px;
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font-size: .78125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tag.signal { background: var(--color-coral-tint); color: var(--color-coral-text); }
+
+.error { color: var(--color-danger); overflow-wrap: anywhere; }
+.muted { color: var(--color-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .button, .input, .select select { transition: none; }
+  .button:active { scale: none; }
+}

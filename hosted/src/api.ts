@@ -1,8 +1,19 @@
-export const maxVideoBytes = 250 * 1024 * 1024
+export const maxVideoBytes = 1024 ** 3
 export const maxTranscriptLength = 200_000
+export const seatPrice = 7.95
 
 export type User = { id: string; email: string }
-export type Workspace = { id: string; name: string; role: 'owner' | 'member' }
+export type Workspace = {
+  id: string
+  name: string
+  role: 'owner' | 'member'
+  member_count: number
+  /** 'open' means billing is off for this deployment. */
+  access: 'open' | 'trial' | 'active' | 'paused'
+  trial_ends_at: string
+  seats: number
+  paid_through: string | null
+}
 export type Recording = {
   id: string
   workspace_id: string
@@ -13,8 +24,24 @@ export type Recording = {
   content_type: 'video/mp4' | 'video/webm'
   byte_size: number
   has_share_link: boolean
+  view_count: number
+  duration_seconds: number | null
+  poster_url: string | null
 }
-export type ViewerData = { title: string; transcript: string | null; videoUrl: string }
+export type ViewerData = {
+  title: string
+  transcript: string | null
+  createdAt: string
+  durationSeconds: number | null
+  videoUrl: string
+  posterUrl: string | null
+  viewCount?: number
+  downloadUrl?: string
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -25,10 +52,13 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new Error(data?.message || data?.error_description || data?.error || 'Could not connect to Arrowclip. Try again.')
+    throw new ApiError(
+      data?.message || data?.error_description || data?.error || 'Could not connect to Arrowclip. Try again.',
+      response.status,
+    )
   }
   if (data === null && path !== '/auth/get-session') {
-    throw new Error('Arrowclip returned an empty response. Try again.')
+    throw new ApiError('Arrowclip returned an empty response. Try again.', response.status)
   }
   return data as T
 }
@@ -38,13 +68,24 @@ export function post<T>(path: string, payload: unknown = {}) {
 }
 
 export function linkFor(kind: 'join' | 'watch', token: string) {
+  if (kind === 'watch') return new URL(`/v/${token}`, window.location.origin).href
   const url = new URL('/app/', window.location.origin)
-  url.hash = `${kind}=${token}`
+  url.hash = `join=${token}`
   return url.href
+}
+
+/** The viewing-link token in the address: `/v/<token>`, or the `#watch=` form older links use. */
+export function watchToken() {
+  return window.location.pathname.match(/^\/v\/([0-9a-f]{64})$/)?.[1]
+    ?? new URLSearchParams(window.location.hash.slice(1)).get('watch')
 }
 
 export function loadRecording(target: { token: string } | { recordingId: string }, signal: AbortSignal) {
   return api<ViewerData>('/view-recording', { method: 'POST', body: JSON.stringify(target), signal })
+}
+
+export function daysLeft(until: string) {
+  return Math.max(0, Math.ceil((new Date(until).getTime() - Date.now()) / 86_400_000))
 }
 
 type UploadPlan = { complete: boolean; partSize: number; parts: { number: number; url: string }[] }
@@ -79,4 +120,51 @@ export async function uploadVideo(id: string, file: File, progress: (percentage:
     sent += blob.size
   }
   progress(100)
+}
+
+const maxPosterBytes = 512 * 1024
+
+function mediaEvent(video: HTMLVideoElement, name: string) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('timeout')), 8_000)
+    video.addEventListener(name, () => { window.clearTimeout(timer); resolve() }, { once: true })
+    video.addEventListener('error', () => { window.clearTimeout(timer); reject(new Error('unplayable')) }, { once: true })
+  })
+}
+
+/** A thumbnail frame and the length of a local video. Both are optional: some browsers cannot decode every file. */
+export async function videoPreview(file: File): Promise<{ poster: Blob | null; duration: number | null }> {
+  const source = URL.createObjectURL(file)
+  try {
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    video.src = source
+    await mediaEvent(video, 'loadedmetadata')
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null
+    video.currentTime = Math.min(1, (duration ?? 2) / 2)
+    await mediaEvent(video, 'seeked')
+    const scale = Math.min(1, 1280 / video.videoWidth)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(video.videoWidth * scale)
+    canvas.height = Math.round(video.videoHeight * scale)
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.8, 0.5]) {
+      const jpeg = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+      // Storage signs only the length, so the thumbnail goes up without a content type.
+      if (jpeg && jpeg.size <= maxPosterBytes) return { poster: new Blob([await jpeg.arrayBuffer()]), duration }
+    }
+    return { poster: null, duration }
+  } catch {
+    return { poster: null, duration: null }
+  } finally {
+    URL.revokeObjectURL(source)
+  }
+}
+
+export async function uploadPoster(id: string, poster: Blob) {
+  const { url } = await post<{ url: string }>(`/recordings/${id}/poster`, { byteSize: poster.size })
+  const response = await fetch(url, { method: 'PUT', body: poster })
+  if (!response.ok) throw new Error('Could not upload the thumbnail.')
 }

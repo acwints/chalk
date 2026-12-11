@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, loadRecording, post, type User, type ViewerData } from './api'
+import { api, ApiError, loadRecording, post, watchToken, type User, type ViewerData } from './api'
 import { ConnectMac, SignIn } from './auth'
-import { Brand, ErrorMessage, Player, PlayerLoading, useAction } from './ui'
+import { Brand, ErrorMessage, formatClock, formatDay, Player, PlayerLoading, useAction } from './ui'
 import { Workspaces } from './workspaces'
 import './styles.css'
 
 function GuestRecording({ token }: { token: string }) {
   const [recording, setRecording] = useState<ViewerData>()
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState<Error>()
   const [attempt, setAttempt] = useState(0)
   const playReported = useRef(false)
 
@@ -16,31 +16,44 @@ function GuestRecording({ token }: { token: string }) {
     const request = new AbortController()
     loadRecording({ token }, request.signal).then(data => {
       if (!request.signal.aborted) setRecording(data)
-    }).catch(failure => {
+    }).catch(error => {
       if (request.signal.aborted) return
       setRecording(undefined)
-      setError(failure.message)
+      setFailure(error)
     })
     return () => request.abort()
   }, [token, attempt])
 
+  useEffect(() => {
+    if (recording) document.title = `${recording.title} · Arrowclip`
+  }, [recording])
+
   const reload = () => {
-    setError('')
+    setFailure(undefined)
     setAttempt(current => current + 1)
   }
+  const paused = failure instanceof ApiError && failure.status === 402
 
   return <main className="viewer">
-    {error ? <section className="surface stack">
-      <h1>Recording Unavailable</h1>
-      <ErrorMessage>{error}</ErrorMessage>
-      <button className="start" type="button" onClick={reload}>Try Again</button>
+    {failure ? <section className="panel stack">
+      <h1>{paused ? 'Recording Paused' : 'Recording Unavailable'}</h1>
+      <ErrorMessage>{failure.message}</ErrorMessage>
+      {!paused && <button className="button start" type="button" onClick={reload}>Try Again</button>}
     </section> : recording ? <>
       <h1>{recording.title}</h1>
-      <Player videoUrl={recording.videoUrl} transcript={recording.transcript} refresh={reload} onPlaying={() => {
-        if (playReported.current) return
-        playReported.current = true
-        void post('/view-recording/played', { token }).catch(() => { playReported.current = false })
-      }} />
+      <Player videoUrl={recording.videoUrl} posterUrl={recording.posterUrl} transcript={recording.transcript} refresh={reload}
+        onPlaying={() => {
+          if (playReported.current) return
+          playReported.current = true
+          void post('/view-recording/played', { token }).catch(() => { playReported.current = false })
+        }}>
+        <span>{formatDay(recording.createdAt)}</span>
+        {recording.durationSeconds && <span>{formatClock(recording.durationSeconds)}</span>}
+      </Player>
+      <aside className="made-with">
+        <p>Recorded With Arrowclip</p>
+        <a className="button" href="/#download">Get The Free Recorder</a>
+      </aside>
     </> : <PlayerLoading />}
   </main>
 }
@@ -61,30 +74,31 @@ function Account({ invite, deviceCode }: { invite: string | null; deviceCode: st
     return () => request.abort()
   }, [attempt])
 
+  const account = user && <div className="account">
+    {deviceCode === null && <span>{user.email}</span>}
+    <button className="button quiet" type="button" disabled={signOut.busy} onClick={() =>
+      void signOut.run(async () => {
+        await post('/auth/sign-out')
+        setUser(null)
+      })
+    }>Sign Out</button>
+  </div>
+
+  if (user && deviceCode === null && !loadError) {
+    return <Workspaces key={user.id} user={user} invite={invite} account={account} signOutError={signOut.error} />
+  }
   return <>
-    <header className="topbar">
-      <Brand />
-      {user && <div className="account row">
-        {deviceCode === null && <span>{user.email}</span>}
-        <button type="button" disabled={signOut.busy} onClick={() =>
-          void signOut.run(async () => {
-            await post('/auth/sign-out')
-            setUser(null)
-          })
-        }>Sign Out</button>
-      </div>}
-    </header>
+    <header className="topbar"><Brand />{account}</header>
     {signOut.error && <div className="centered"><ErrorMessage>{signOut.error}</ErrorMessage></div>}
     {loadError ? <main className="centered stack">
       <ErrorMessage>{loadError}</ErrorMessage>
-      <button className="start" type="button" onClick={() => {
+      <button className="button start" type="button" onClick={() => {
         setLoadError('')
         setAttempt(current => current + 1)
       }}>Try Again</button>
     </main> : user === undefined ? <main className="centered"><p className="muted" role="status">Loading Arrowclip…</p></main> :
       !user ? <SignIn joining={invite !== null} deviceCode={deviceCode} onSignedIn={setUser} /> :
-        deviceCode !== null ? <ConnectMac key={deviceCode} code={deviceCode} user={user} /> :
-          <Workspaces key={user.id} user={user} invite={invite} />}
+        <ConnectMac key={deviceCode} code={deviceCode!} user={user} />}
   </>
 }
 
@@ -95,16 +109,16 @@ function App() {
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
   }, [])
-  const params = new URLSearchParams(hash.slice(1))
-  const watch = params.get('watch')
+  const watch = watchToken()
   if (watch !== null) return <>
     <header className="topbar">
       <Brand />
-      <a className="control" href="/app/">Create a Workspace</a>
+      <a className="button" href="/">Try Arrowclip Free</a>
     </header>
     <GuestRecording key={watch} token={watch} />
   </>
-  return <Account invite={params.get('join')} deviceCode={new URLSearchParams(window.location.search).get('user_code')} />
+  return <Account invite={new URLSearchParams(hash.slice(1)).get('join')}
+    deviceCode={new URLSearchParams(window.location.search).get('user_code')} />
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

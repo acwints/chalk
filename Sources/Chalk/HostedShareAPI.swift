@@ -46,7 +46,7 @@ struct HostedBrowserSignIn: Decodable, Sendable {
 /// The session token and sign-in cookies are kept in memory for this app launch.
 actor HostedShareAPI {
     static let origin = URL(string: "https://arrowclip.com")!
-    static let maxVideoBytes = 250 * 1024 * 1024
+    static let maxVideoBytes = 1024 * 1024 * 1024
 
     private let origin: URL
     private let api: URLSession
@@ -189,11 +189,7 @@ actor HostedShareAPI {
         let token = try decode(String.self, from: data)
         guard token.utf8.count == 64,
               token.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
-              var link = URLComponents(url: origin.appendingPathComponent("app", isDirectory: true), resolvingAgainstBaseURL: false) else {
-            throw HostedShareFailure(message: "Arrowclip returned an invalid viewing link. Try again.")
-        }
-        link.fragment = "watch=\(token)"
-        guard let url = link.url else {
+              let url = URL(string: "v/\(token)", relativeTo: origin)?.absoluteURL else {
             throw HostedShareFailure(message: "Arrowclip returned an invalid viewing link. Try again.")
         }
         return url

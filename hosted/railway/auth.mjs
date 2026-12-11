@@ -180,5 +180,5 @@ export function createAuth(pool, origin) {
       }),
     ],
   })
-  return { auth, providers }
+  return { auth, providers, secret }
 }

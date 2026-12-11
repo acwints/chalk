@@ -7,3 +7,4 @@ DerivedData/
 Resources/*.iconset/
 
 node_modules/
+hosted/.hallmark/

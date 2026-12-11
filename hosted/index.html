@@ -3,34 +3,42 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Record your screen, draw while you talk, and save your live captions in the MP4 on Mac. Arrowclip is free for Mac and Windows, with an optional hosted workspace.">
-    <meta name="theme-color" content="#f7f6f1">
+    <meta name="description" content="Record your screen, draw as you talk, and send a link. Free recorder for Mac and Windows. Hosted links and team workspaces for $7.95 per seat per month, with a 7-day free trial.">
+    <meta name="theme-color" content="#fdfcfb">
+    <meta property="og:type" content="website">
     <meta property="og:site_name" content="Arrowclip">
-    <meta property="og:title" content="Arrowclip · Screen Recording with Live Captions">
-    <meta property="og:description" content="Record your screen, draw while you talk, and save your live captions in the MP4 on Mac.">
+    <meta property="og:title" content="Arrowclip: Show Them Exactly Where">
+    <meta property="og:description" content="Record your screen, draw as you talk, and send a link. Free recorder for Mac and Windows. Hosted links for $7.95 per seat per month.">
     <meta property="og:url" content="https://arrowclip.com/">
+    <meta property="og:image" content="https://arrowclip.com/og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="canonical" href="https://arrowclip.com/">
-    <link rel="icon" href="/arrowclip-icon.png" type="image/png">
+    <link rel="icon" href="/arrowclip-mark.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/arrowclip-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Instrument+Sans:wght@500;600&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;600&display=swap">
     <link rel="stylesheet" href="./src/site.css">
     <script type="module" src="/src/legacy-link.ts"></script>
     <script type="module" src="/src/drawing-example.ts"></script>
-    <title>Arrowclip · Screen Recording with Live Captions</title>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Arrowclip","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 15, Windows 11","url":"https://arrowclip.com/","offers":[{"@type":"Offer","name":"Recorder","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Hosted workspace, per seat per month","price":"7.95","priceCurrency":"USD"}]}</script>
+    <title>Arrowclip: Screen Recording You Can Draw On</title>
   </head>
   <body>
-    <a class="skip-link" href="#content">Skip to Content</a>
+    <a class="skip-link button primary" href="#content">Skip To Content</a>
     <header class="site-header">
       <div class="wrap site-nav">
-        <a class="wordmark" href="/">
-          <img src="/arrowclip-icon.png" width="32" height="32" alt="">
+        <a class="wordmark" href="/" aria-label="Arrowclip Home">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><rect class="mark-tile" width="100" height="100" rx="23"/><circle class="mark-dot" cx="30.5" cy="69.5" r="9"/><path class="mark-stroke" d="M47 53 70 30M44.5 30H70v25.5"/></svg>
           Arrowclip
         </a>
         <nav aria-label="Main Navigation">
-          <a href="#desktop">Downloads</a>
-          <a href="#hosted">Hosted</a>
-          <a href="/app/" class="nav-sign-in">Sign In</a>
+          <a href="#download">Download</a>
+          <a href="#pricing">Pricing</a>
+          <a href="/app/">Sign In</a>
+          <a class="button signal" href="/app/">Start Free Trial</a>
         </nav>
       </div>
     </header>
@@ -38,120 +46,168 @@
     <main id="content">
       <section class="wrap hero" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <h1 id="hero-title">Record, Draw, and Caption in One Take</h1>
-          <p>On Mac, drawings and live captions are saved in your MP4.</p>
+          <h1 id="hero-title">Show Them Exactly Where</h1>
+          <p class="lede">Record your screen, draw as you talk, and send a link.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/acwints/chalk/releases/download/v0.3.2/Arrowclip-0.3.2.zip">
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m-4-4 4 4 4-4M5 15v5h14v-5"/></svg>
-              Download for Mac
+            <a class="button signal large" href="/app/">Start 7-Day Free Trial</a>
+            <a class="button large" href="#download">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>
+              Download Free Recorder
             </a>
-            <a class="secondary-action" href="https://github.com/acwints/chalk/releases/download/v0.3.2/Arrowclip-0.3.2-windows-x64.zip">Download for Windows</a>
           </div>
+          <p class="terms">$7.95 per seat per month after the trial. No card to start.</p>
         </div>
 
-        <figure class="example">
-          <div class="example-screen">
-            <img src="/workspace-example.webp" width="1920" height="1200" fetchpriority="high" alt="Example hosted workspace with a list of recordings.">
+        <figure class="stage">
+          <div class="stage-screen">
+            <img src="/workspace-example.webp" width="1920" height="1080" fetchpriority="high" alt="Arrowclip workspace showing four recordings, each with a thumbnail, its length and its view count.">
             <div id="drawing-surface" role="group" tabindex="-1" aria-label="Drawing Surface" aria-describedby="drawing-help">
               <svg class="ink" viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true">
                 <g id="drawing-strokes">
-                  <path d="M 468,209 C 449,153 398,101 315,76 M 337,105 L 315,76 L 351,76"/>
-                  <path d="M 202,80 Q 253,84 302,79"/>
+                  <path pathLength="1" d="M 330,292 C 270,300 180,270 116,226 M 116,226 L 142,229 M 116,226 L 128,249"/>
+                  <path pathLength="1" d="M 66,222 Q 85,226 104,222"/>
                 </g>
                 <circle id="drawing-cursor" r="5" cx="320" cy="180" visibility="hidden"/>
               </svg>
             </div>
+            <p class="stage-caption" aria-hidden="true">Start with this one, it already has views</p>
           </div>
-          <figcaption class="example-tools">
-            <span class="example-label">Drawing Example</span>
+          <figcaption class="stage-tools">
+            <span>Drawing And Live Captions</span>
             <div class="drawing-controls" hidden>
-              <button type="button" id="drawing-toggle" aria-pressed="false" aria-controls="drawing-surface">
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m13.5 6.5 4 4M4 20l4.4-.9L20 7.5 16.5 4 4.9 15.6 4 20Z"/><path d="m16 20 4 0"/></svg>
+              <button class="button" type="button" id="drawing-toggle" aria-pressed="false" aria-controls="drawing-surface">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13.5 6.5 4 4M4 20l4.4-.9L20 7.5 16.5 4 4.9 15.6 4 20Z"/></svg>
                 Try Drawing
               </button>
-              <button type="button" id="drawing-clear" aria-controls="drawing-surface">Clear</button>
+              <button class="button quiet" type="button" id="drawing-clear" aria-controls="drawing-surface">Clear</button>
             </div>
           </figcaption>
           <span id="drawing-help" class="sr-only">Use the arrow keys to draw. Press Escape to stop.</span>
         </figure>
       </section>
 
-      <section class="section desktop" id="desktop" aria-labelledby="desktop-title">
-        <div class="wrap section-layout">
+      <section class="section" id="download" aria-labelledby="download-title">
+        <div class="wrap split">
           <div class="section-intro">
-            <h2 id="desktop-title">Free Desktop Recorder</h2>
+            <h2 id="download-title">Free Recorder For Mac And Windows</h2>
+            <p>No account. Recordings are saved on your computer.</p>
+            <a class="text-link" href="https://github.com/acwints/chalk">Open Source On GitHub</a>
           </div>
-          <ul class="platform-list">
+          <ul class="platforms">
             <li>
               <div>
                 <h3>macOS</h3>
-                <p>On-device live captions, captioned MP4, and text transcript.</p>
-                <p class="note">macOS 15+ on Apple Silicon</p>
+                <p>Screen, camera and microphone. On-screen drawing. Live captions saved in the MP4, plus a text transcript.</p>
+                <p class="requirement">macOS 15 or later, Apple Silicon</p>
               </div>
-              <a href="https://github.com/acwints/chalk#install">
-                Mac Install Guide
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg>
-              </a>
+              <a class="button primary" href="https://github.com/acwints/chalk/releases/download/v0.3.2/Arrowclip-0.3.2.zip">Download For Mac</a>
             </li>
             <li>
               <div>
                 <h3>Windows</h3>
-                <p>Screen, webcam, microphone, and on-screen drawing.</p>
-                <p class="note">Windows 11 on Intel or AMD x64</p>
+                <p>Screen, webcam and microphone. On-screen drawing.</p>
+                <p class="requirement">Windows 11, Intel or AMD x64</p>
               </div>
-              <a href="https://github.com/acwints/chalk#windows">
-                Windows Install Guide
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8 6h10v10"/></svg>
-              </a>
-            </li>
-            <li>
-              <div>
-                <h3>Local Storage</h3>
-                <p>Record and save videos without an account.</p>
-              </div>
+              <a class="button primary" href="https://github.com/acwints/chalk/releases/download/v0.3.2/Arrowclip-0.3.2-windows-x64.zip">Download For Windows</a>
             </li>
           </ul>
         </div>
       </section>
 
-      <section class="section hosted" id="hosted" aria-labelledby="hosted-title">
-        <div class="wrap section-layout">
+      <section class="section" id="hosted" aria-labelledby="hosted-title">
+        <div class="wrap split">
           <div class="section-intro">
-            <h2 id="hosted-title">Hosted Workspace Beta</h2>
-            <a class="btn btn-primary" href="/app/">
-              Open Workspace
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
-            </a>
-            <p class="price"><strong>$7.95</strong> USD per seat per month</p>
-            <p class="note">Planned subscription</p>
+            <h2 id="hosted-title">A Link For Every Recording</h2>
+            <p>Upload from the Mac app or drop a file in the browser.</p>
+            <a class="button signal" href="/app/">Start 7-Day Free Trial</a>
           </div>
-          <dl class="hosted-details">
-            <div>
-              <dt>Private Video Library</dt>
-              <dd>Upload videos and transcripts.</dd>
-            </div>
-            <div>
-              <dt>Team Access</dt>
-              <dd>Invite teammates by email and manage access.</dd>
-            </div>
-            <div>
-              <dt>Free Viewing Links</dt>
-              <dd>Guests watch without accounts. Revoke links anytime.</dd>
-            </div>
-          </dl>
+          <div class="hosted-body">
+            <img class="capture" src="/share-example.webp" width="1920" height="1080" loading="lazy" alt="A recording in the workspace with its viewing link copied, next to Download and Delete.">
+            <dl class="features">
+              <div><dt>Viewing Links</dt><dd>Anyone with the link can watch. No account and no viewer fee.</dd></div>
+              <div><dt>Link Previews</dt><dd>The title and thumbnail appear where you paste the link.</dd></div>
+              <div><dt>View Counts</dt><dd>See how many times each link was played.</dd></div>
+              <div><dt>Team Workspaces</dt><dd>Invite teammates by email. Owners manage access.</dd></div>
+              <div><dt>Playback Speed</dt><dd>Viewers watch at 1× to 2×.</dd></div>
+              <div><dt>Your Files</dt><dd>Members can download the original video anytime.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="section night" id="pricing" aria-labelledby="pricing-title">
+        <div class="wrap pricing">
+          <div class="price-block">
+            <h2 id="pricing-title" class="sr-only">Pricing</h2>
+            <p class="price"><strong>$7.95</strong> <span>Per Seat, Per Month</span></p>
+            <a class="button signal large" href="/app/">Start 7-Day Free Trial</a>
+          </div>
+          <ul class="included">
+            <li>7 Days Free, No Card</li>
+            <li>25 GB Of Storage Per Seat</li>
+            <li>Recordings Up To 1 GB Each</li>
+            <li>Unlimited Free Viewers</li>
+            <li>Cancel Anytime</li>
+          </ul>
+          <div class="compare">
+            <table>
+              <caption>Arrowclip And Loom</caption>
+              <thead>
+                <tr><td></td><th scope="col">Arrowclip</th><th scope="col">Loom</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Paid Plan, Per User, Per Month</th><td>$7.95</td><td>$18 (Business)</td></tr>
+                <tr><th scope="row">Free Recorder</th><td>No account, saved on your computer</td><td>25 recordings, 5 minutes each (Starter)</td></tr>
+              </tbody>
+            </table>
+            <p class="source">Loom prices from <a href="https://www.atlassian.com/software/loom/pricing">atlassian.com/software/loom/pricing</a>, read December 10, 2026.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="questions" aria-labelledby="questions-title">
+        <div class="wrap split">
+          <div class="section-intro">
+            <h2 id="questions-title">Questions</h2>
+          </div>
+          <div class="faq">
+            <details>
+              <summary>What Happens When The Trial Ends?</summary>
+              <p>Uploads and viewing links pause until you subscribe. Members can still watch and download everything in the workspace.</p>
+            </details>
+            <details>
+              <summary>Do Viewers Need An Account?</summary>
+              <p>No. Anyone with a viewing link can watch, and viewers are never billed.</p>
+            </details>
+            <details>
+              <summary>Is The Recorder Really Free?</summary>
+              <p>Yes. It is open source and works without an account. The subscription covers hosted links and team workspaces.</p>
+            </details>
+            <details>
+              <summary>How Do Seats Work?</summary>
+              <p>Each workspace member uses one seat. The owner adds or removes seats in Billing.</p>
+            </details>
+            <details>
+              <summary>Can I Cancel?</summary>
+              <p>Yes, from Billing, at any time. The workspace stays active until the end of the paid month.</p>
+            </details>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="wrap footer-content">
-        <a class="wordmark" href="/">
-          <img src="/arrowclip-icon.png" width="27" height="27" alt="">
+        <a class="wordmark" href="/" aria-label="Arrowclip Home">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><rect class="mark-tile" width="100" height="100" rx="23"/><circle class="mark-dot" cx="30.5" cy="69.5" r="9"/><path class="mark-stroke" d="M47 53 70 30M44.5 30H70v25.5"/></svg>
           Arrowclip
         </a>
-        <a href="https://github.com/acwints/chalk">Source on GitHub</a>
-        <a href="https://github.com/acwints/chalk/releases">All Releases</a>
-        <a href="/privacy/">Privacy</a>
+        <nav aria-label="Footer">
+          <a href="https://github.com/acwints/chalk">Source On GitHub</a>
+          <a href="https://github.com/acwints/chalk/releases">All Releases</a>
+          <a href="/privacy/">Privacy</a>
+          <a href="/app/">Sign In</a>
+        </nav>
       </div>
     </footer>
   </body>

@@ -4,6 +4,8 @@ const workspaceHeaders = [
   { key: 'Referrer-Policy', value: 'no-referrer' },
 ]
 
+const previewAgents = 'Slackbot|Twitterbot|facebookexternalhit|LinkedInBot|Discordbot|WhatsApp|TelegramBot|Applebot|Googlebot|bingbot|SkypeUriPreview|Iframely|redditbot|Embedly'
+
 if (api && api.protocol !== 'https:') {
   throw new Error('CHALK_API_ORIGIN must be an HTTPS origin.')
 }
@@ -26,10 +28,17 @@ export const config = {
     { source: '/app/', destination: '/app/index.html' },
     { source: '/privacy', destination: '/privacy/index.html' },
     { source: '/privacy/', destination: '/privacy/index.html' },
+    // Link previews in chat apps and social sites read the recording's title and thumbnail from the API.
+    ...(api ? [{
+      source: '/v/:token',
+      has: [{ type: 'header', key: 'user-agent', value: `.*(${previewAgents}).*` }],
+      destination: `${api.origin}/api/share/:token/card`,
+    }] : []),
+    { source: '/v/:token', destination: '/app/index.html' },
     ...(api ? [{ source: '/api/:path*', destination: `${api.origin}/api/:path*` }] : []),
   ],
   headers: [
-    ...['/app', '/app/', '/app/:path*'].map(source => ({ source, headers: workspaceHeaders })),
+    ...['/app', '/app/', '/app/:path*', '/v/:token'].map(source => ({ source, headers: workspaceHeaders })),
     { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
   ],
 }

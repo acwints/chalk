@@ -1,7 +1,19 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 
+// Viewing links (/v/<token>) open the workspace app. Vercel does the same with a rewrite.
+const viewingLinks = {
+  name: 'arrowclip-viewing-links',
+  configureServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      if (request.url.startsWith('/v/')) request.url = '/app/index.html'
+      next()
+    })
+  },
+}
+
 export default defineConfig(({ mode }) => ({
+  plugins: [viewingLinks],
   server: {
     proxy: { '/api': loadEnv(mode, process.cwd(), 'CHALK_').CHALK_LOCAL_API_ORIGIN || 'http://127.0.0.1:55439' },
   },

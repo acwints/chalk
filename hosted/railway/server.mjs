@@ -6,6 +6,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import pg from 'pg'
 import { createAuth } from './auth.mjs'
+import { createBilling } from './billing.mjs'
 import { cleanupRecordings, recordingRoutes } from './recordings.mjs'
 import { workspaceRoutes } from './workspaces.mjs'
 
@@ -53,7 +54,8 @@ function appOrigin() {
 
 function createApp({ pool, storage, origin }) {
   const app = new Hono()
-  const { auth, providers } = createAuth(pool, origin)
+  const { auth, providers, secret } = createAuth(pool, origin)
+  const billing = createBilling({ pool, origin })
   const requireUser = async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!session?.user?.emailVerified) return c.json({ error: 'Sign in to continue.' }, 401)
@@ -66,7 +68,9 @@ function createApp({ pool, storage, origin }) {
     return c.json({ status: 'ok' })
   })
   app.use('/api/*', async (c, next) => {
-    if (!['GET', 'HEAD'].includes(c.req.method) && c.req.header('Origin') !== origin.origin) {
+    // Stripe signs its webhook instead of sending an Origin.
+    const unsigned = c.req.path !== '/api/stripe/webhook'
+    if (unsigned && !['GET', 'HEAD'].includes(c.req.method) && c.req.header('Origin') !== origin.origin) {
       c.res = c.json({ error: 'Invalid request origin.' }, 403)
     } else {
       await next()
@@ -93,8 +97,9 @@ function createApp({ pool, storage, origin }) {
     app.post('/api/auth/device/approve', handleAuth)
   }
   app.post('/api/auth/device/token', handleAuth)
-  workspaceRoutes(app, { pool, requireUser })
-  recordingRoutes(app, { pool, requireUser, auth, storage })
+  billing.routes(app, { requireUser })
+  workspaceRoutes(app, { pool, requireUser, billing })
+  recordingRoutes(app, { pool, requireUser, auth, storage, billing, origin, secret })
 
   app.notFound(c => c.json({ error: 'Not found.' }, 404))
   app.onError((error, c) => {

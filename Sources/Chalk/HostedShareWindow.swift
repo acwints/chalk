@@ -170,7 +170,7 @@ private final class HostedShareModel: ObservableObject {
         run {
             let file = try self.readVideoFile()
             guard file.byteCount <= HostedShareAPI.maxVideoBytes else {
-                throw HostedShareFailure(message: "This recording exceeds the 250 MiB upload limit.")
+                throw HostedShareFailure(message: "This recording is over the 1 GB upload limit.")
             }
             if let previous = self.draftFile, previous != file {
                 self.discardDraft()

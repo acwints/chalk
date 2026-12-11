@@ -1,88 +1,17 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
+import { bucket, localHarness } from './harness.mjs'
 
 const app = 'http://127.0.0.1:5173'
 const api = process.env.CHALK_SMOKE_API_URL || 'http://127.0.0.1:55439'
-const mailpit = 'http://127.0.0.1:55434'
-const bucket = 'http://127.0.0.1:55436'
 const db = new pg.Pool({ connectionString: 'postgresql://chalk:chalk-local@127.0.0.1:55432/chalk' })
 const mib = 1024 * 1024
-const runId = randomUUID()
 assert.ok(api === app || api === 'http://127.0.0.1:55439', 'Smoke tests require the local Arrowclip API or Vite proxy.')
-
-function request(input, options) {
-  const url = new URL(input)
-  assert.ok([api, mailpit, bucket].includes(url.origin), 'Smoke test requests must stay on local services.')
-  return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(30_000) })
-}
-
-function client() {
-  const cookies = new Map()
-  return async (path, { method = 'GET', json, origin = app } = {}) => {
-    const headers = new Headers({ Origin: origin })
-    if (json !== undefined) headers.set('Content-Type', 'application/json')
-    if (cookies.size) {
-      headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '))
-    }
-    const response = await request(`${api}${path}`, { method, headers, body: JSON.stringify(json) })
-    for (const cookie of response.headers.getSetCookie()) {
-      const [nameValue] = cookie.split(';', 1)
-      const separator = nameValue.indexOf('=')
-      const name = nameValue.slice(0, separator)
-      const value = nameValue.slice(separator + 1)
-      if (value) cookies.set(name, value)
-      else cookies.delete(name)
-    }
-    return response
-  }
-}
-
-function post(call, path, json = {}) {
-  return call(path, { method: 'POST', json })
-}
-
-async function expect(response, status, label) {
-  const result = await response
-  assert.equal(result.status, status, label)
-  if (status === 204) return
-  if (!result.ok) {
-    await result.body?.cancel()
-    return
-  }
-  return result.json()
-}
-
-async function mail(path) {
-  return expect(request(`${mailpit}/api/v1/${path}`), 200, 'Read local Mailpit')
-}
-
-async function signIn(role) {
-  const call = client()
-  const email = `arrowclip-${role}-${runId}@example.com`
-  await expect(post(call, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }), 200, `Send ${role} code`)
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const { messages } = await mail('messages')
-    const message = messages.find(({ To }) => To?.some(({ Address }) => Address === email))
-    if (message) {
-      const { Text } = await mail(`message/${encodeURIComponent(message.ID)}`)
-      const otp = Text?.match(/Your Arrowclip sign-in code is (\d{6})\b/)?.[1]
-      assert.ok(otp, `Mailpit delivered an unexpected ${role} code template.`)
-      const { user } = await expect(post(call, '/api/auth/sign-in/email-otp', { email, otp }), 200, `Sign in ${role}`)
-      assert.ok(user.emailVerified, `Verify ${role} email during sign-in`)
-      const session = await expect(call('/api/auth/get-session'), 200, `Load ${role} session cookie`)
-      assert.equal(session.user.id, user.id)
-      return { call, email, id: user.id }
-    }
-    await delay(250)
-  }
-  throw new Error(`Mailpit did not receive the ${role} code.`)
-}
+const { runId, request, client, post, expect, signIn } = localHarness({ app, api })
 
 function partUrl(part) {
   const url = new URL(part.url)
@@ -115,12 +44,17 @@ async function expectPlayback(call, path, target, title, transcript, video) {
   await unsigned.body?.cancel()
 }
 
+let poster
+
 async function smoke(video) {
   const owner = await signIn('owner')
   const member = await signIn('member')
   const outsider = await signIn('outsider')
   const guest = client()
   const workspace = await expect(post(owner.call, '/api/workspaces', { name: `Arrowclip smoke ${runId}` }), 201, 'Create workspace')
+  const unnamed = await expect(post(member.call, '/api/workspaces'), 201, 'Create a first workspace without naming it')
+  const [personal] = await expect(member.call('/api/workspaces'), 200, 'Read the default workspace')
+  assert.deepEqual([personal.id, personal.name, personal.role, personal.access], [unnamed, 'Arrowclip’s Workspace', 'owner', 'open'])
   const otherWorkspace = await expect(post(outsider.call, '/api/workspaces', { name: `Other ${runId}` }), 201, 'Create a separate workspace')
   assert.notEqual(workspace, otherWorkspace)
 
@@ -147,9 +81,9 @@ async function smoke(video) {
   assert.deepEqual(await usage(), { used_bytes: 0, limit_bytes: 5 * 1024 * mib })
   const title = 'Arrowclip smoke video'
   const transcript = 'This is the smoke test transcript.'
-  const metadata = { title, transcript, contentType: 'video/mp4', byteSize: video.length }
+  const metadata = { title, transcript, contentType: 'video/mp4', byteSize: video.length, durationSeconds: 1 }
   await expect(post(outsider.call, `${base}/recordings`, metadata), 404, 'Reject cross-workspace reservation')
-  await expect(post(owner.call, `${base}/recordings`, { ...metadata, byteSize: 250 * mib + 1 }), 400, 'Enforce the video size limit')
+  await expect(post(owner.call, `${base}/recordings`, { ...metadata, byteSize: 1024 * mib + 1 }), 400, 'Enforce the video size limit')
   const { id } = await expect(post(owner.call, `${base}/recordings`, metadata), 201, 'Reserve recording')
   const recording = `/api/recordings/${id}`
   const view = '/api/view-recording'
@@ -157,6 +91,12 @@ async function smoke(video) {
   assert.equal((await usage()).used_bytes, video.length, 'Reserve the exact upload size')
   assert.deepEqual(await expect(member.call(`${base}/recordings`), 200, 'List member recordings'), [], 'Keep pending recording private')
   await expect(guest(`${base}/recordings`), 401, 'Reject unauthenticated recording listing')
+  const { url: posterUpload } = await expect(post(owner.call, `${recording}/poster`, { byteSize: poster.length }), 200, 'Sign a thumbnail upload')
+  await expect(post(member.call, `${recording}/poster`, { byteSize: poster.length }), 404, 'Only the uploader can add a thumbnail')
+  await expect(post(owner.call, `${recording}/poster`, { byteSize: 512 * 1024 + 1 }), 400, 'Enforce the thumbnail size limit')
+  const storedPoster = await request(posterUpload, { method: 'PUT', headers: { Origin: app }, body: poster })
+  assert.ok(storedPoster.ok, 'Upload the thumbnail')
+  await storedPoster.body?.cancel()
   await expect(post(owner.call, `${recording}/finish`), 409, 'Reject completion before upload')
   await expect(post(member.call, `${recording}/upload`), 404, 'Only the uploader can request upload URLs')
   await expect(post(outsider.call, `${recording}/upload`), 404, 'Reject cross-workspace upload signing')
@@ -205,7 +145,13 @@ async function smoke(video) {
   await expect(post(owner.call, `${recording}/finish`), 204, 'Retry finish without duplicating the recording')
   assert.equal((await usage()).used_bytes, video.length, 'Completion preserves recorded storage usage')
   const ready = await expect(member.call(`${base}/recordings`), 200, 'List ready recordings for a member')
-  assert.deepEqual(ready.map(entry => [entry.id, entry.status]), [[id, 'ready']])
+  assert.deepEqual(ready.map(entry => [entry.id, entry.status, entry.view_count, entry.duration_seconds]), [[id, 'ready', 0, 1]])
+  const thumbnail = await request(ready[0].poster_url)
+  assert.equal(thumbnail.headers.get('Content-Type'), 'image/jpeg')
+  assert.ok(Buffer.from(await thumbnail.arrayBuffer()).equals(poster), 'The library thumbnail is the uploaded poster.')
+  await expect(member.call(recording, { method: 'PATCH', json: { title: 'Renamed' } }), 404, 'Members cannot rename another member’s recording')
+  await expect(owner.call(recording, { method: 'PATCH', json: { title: ' ' } }), 400, 'Reject an empty title')
+  await expect(owner.call(recording, { method: 'PATCH', json: { title } }), 204, 'Rename a recording')
   await expect(post(guest, view, privateTarget), 404, 'Reject anonymous workspace playback')
   await expect(post(outsider.call, view, privateTarget), 404, 'Reject cross-workspace playback')
   await expectPlayback(member.call, view, privateTarget, title, transcript, video)
@@ -217,8 +163,17 @@ async function smoke(video) {
   const firstLink = await expect(post(owner.call, `${recording}/share`), 200, 'Create guest viewing link')
   const linkCreated = await activity()
   assert.ok(linkCreated.first_shared_at instanceof Date)
-  const link = await expect(post(owner.call, `${recording}/share`), 200, 'Replace guest viewing link')
+  assert.equal(await expect(post(owner.call, `${recording}/share`), 200, 'Copy the same viewing link again'), firstLink)
+  const link = await expect(post(owner.call, `${recording}/share`, { replace: true }), 200, 'Replace guest viewing link')
   assert.notEqual(link, firstLink)
+  const card = await request(`${api}/api/share/${link}/card`)
+  assert.equal(card.status, 200, 'Serve a link preview page')
+  const preview = await card.text()
+  assert.ok(preview.includes(`<meta property="og:title" content="${title}">`), 'Preview names the recording')
+  assert.ok(preview.includes(`/api/share/${link}/poster`), 'Preview shows the thumbnail')
+  const previewImage = await request(`${api}/api/share/${link}/poster`)
+  assert.ok(Buffer.from(await previewImage.arrayBuffer()).equals(poster), 'Preview image is the uploaded poster.')
+  assert.equal((await request(`${api}/api/share/${firstLink}/card`)).status, 404, 'A replaced link has no preview')
   await expectPlayback(guest, view, { token: link }, title, transcript, video)
   const playing = `${view}/played`
   await expect(post(guest, playing, { token: firstLink }), 204, 'Ignore a replaced link playback signal')
@@ -229,6 +184,10 @@ async function smoke(video) {
   assert.ok(firstPlayback.first_guest_played_at instanceof Date)
   await expect(post(guest, playing, { token: link }), 204, 'Retry guest playback signal')
   assert.deepEqual(await activity(), firstPlayback, 'Repeated signals preserve the original timestamp')
+  const watched = await expect(post(owner.call, view, privateTarget), 200, 'Read views as a member')
+  assert.equal(watched.viewCount, 2, 'Count each guest playback')
+  assert.match(new URL(watched.downloadUrl).searchParams.get('response-content-disposition'), /^attachment; filename="Arrowclip smoke video\.mp4"$/)
+  assert.equal((await expect(post(guest, view, { token: link }), 200, 'Guest playback')).viewCount, undefined, 'Guests do not see views')
 
   const reportSql = await readFile(new URL('../railway/pilot-report.sql', import.meta.url), 'utf8')
   const pilotRow = async () => (await db.query(reportSql)).rows.find(row => row.workspace_id === workspace)
@@ -274,12 +233,14 @@ try {
     '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=12',
     '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path,
   ])
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', path, '-frames:v', '1', join(folder, 'poster.jpg')])
+  poster = await readFile(join(folder, 'poster.jpg'))
   // An MP4 free box spans a second part while keeping the sample short and playable.
   const padding = Buffer.alloc(8 * mib)
   padding.writeUInt32BE(padding.length)
   padding.write('free', 4, 'ascii')
   await smoke(Buffer.concat([await readFile(path), padding]))
-  console.log('PASS: Arrowclip sign-in, invites, multipart resume, private playback, pilot activity, guest revocation, deletion, and storage usage.')
+  console.log('PASS: Arrowclip sign-in, invites, multipart resume, thumbnails, private playback, link previews, views, guest revocation, deletion, and storage usage.')
 } finally {
   await db.end()
   await rm(folder, { recursive: true, force: true })

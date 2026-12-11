@@ -1,20 +1,26 @@
 import AppKit
 
-/// Arrowclip's hand-drawn arrow. The same path is used for the app icon
-/// (scripts/generate-icon.swift) and the menu bar icon.
+/// Arrowclip's mark: an arrow leaving a record dot. The same shape is drawn by
+/// scripts/generate-icon.swift (app icon) and hosted/public/arrowclip-mark.svg (website).
 enum ArrowclipIdentity {
-    /// The stroke in a unit square, y pointing up.
-    static func strokePath(in rect: CGRect) -> CGPath {
+    /// Draws the mark for an icon tile. The mark keeps its own margins inside `tile`.
+    static func draw(in tile: CGRect, context ctx: CGContext, color: CGColor) {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+            CGPoint(x: tile.minX + x * tile.width, y: tile.minY + y * tile.height)
         }
-        let path = CGMutablePath()
-        path.move(to: p(0.14, 0.19))
-        path.addQuadCurve(to: p(0.82, 0.79), control: p(0.53, 0.29))
-        path.move(to: p(0.45, 0.77))
-        path.addLine(to: p(0.82, 0.79))
-        path.addLine(to: p(0.79, 0.42))
-        return path
+        let dot = 0.09 * tile.width
+        ctx.setFillColor(color)
+        ctx.setStrokeColor(color)
+        ctx.fillEllipse(in: CGRect(x: p(0.305, 0.305).x - dot, y: p(0.305, 0.305).y - dot, width: dot * 2, height: dot * 2))
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.setLineWidth(0.09 * tile.width)
+        ctx.move(to: p(0.47, 0.47))
+        ctx.addLine(to: p(0.70, 0.70))
+        ctx.move(to: p(0.445, 0.70))
+        ctx.addLine(to: p(0.70, 0.70))
+        ctx.addLine(to: p(0.70, 0.445))
+        ctx.strokePath()
     }
 
     /// Template image for the status bar; tinted red while recording by the caller.
@@ -22,12 +28,8 @@ enum ArrowclipIdentity {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setLineCap(.round)
-            ctx.setLineJoin(.round)
-            ctx.setLineWidth(2.1)
-            ctx.setStrokeColor(NSColor.black.cgColor)
-            ctx.addPath(strokePath(in: rect.insetBy(dx: 0.5, dy: 1.5)))
-            ctx.strokePath()
+            // The tile is larger than the image so the mark alone fills the status item.
+            draw(in: rect.insetBy(dx: -5, dy: -5), context: ctx, color: NSColor.black.cgColor)
             return true
         }
         image.isTemplate = true
