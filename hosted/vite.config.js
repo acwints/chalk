@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => ({
       input: [
         fileURLToPath(new URL('./index.html', import.meta.url)),
         fileURLToPath(new URL('./app/index.html', import.meta.url)),
+        fileURLToPath(new URL('./privacy/index.html', import.meta.url)),
       ],
     },
   },

@@ -16,17 +16,16 @@ function Members({ workspace }: { workspace: Workspace }) {
   }
 
   return <section className="stack members">
-    <h2>Members</h2>
-    <button type="button" disabled={action.busy} aria-expanded={showMembers} onClick={() => {
+    <button className="disclosure" type="button" disabled={action.busy} aria-expanded={showMembers} aria-controls="workspace-members" onClick={() => {
       if (showMembers) {
         setShowMembers(false)
       } else {
         setShowMembers(true)
         void action.run(refresh)
       }
-    }}>{showMembers ? 'Hide members' : 'Manage members'}</button>
-    {showMembers && <>
-      {members && <ul className="member-list">
+    }}>Members</button>
+    {showMembers && <div className="stack" id="workspace-members">
+      {members ? <ul className="member-list">
         {members.map(member => <li key={member.user_id}>
           <div><span>{member.email}</span><small>{member.role === 'owner' ? 'Owner' : 'Member'}</small></div>
           {member.role === 'member' && <button type="button" disabled={action.busy}
@@ -39,7 +38,7 @@ function Members({ workspace }: { workspace: Workspace }) {
               })
             }}>Remove</button>}
         </li>)}
-      </ul>}
+      </ul> : action.busy && <p className="muted" role="status">Loading members…</p>}
       <form className="stack" onSubmit={event => {
         event.preventDefault()
         const form = event.currentTarget
@@ -50,28 +49,29 @@ function Members({ workspace }: { workspace: Workspace }) {
           form.reset()
         })
       }}>
-        <label>Invite by email<input name="email" type="email" required maxLength={254} /></label>
-        <button type="submit" disabled={action.busy}>Create invite link</button>
+        <label>Invite by Email<input name="email" type="email" required maxLength={254} /></label>
+        <button type="submit" disabled={action.busy}>Create Invite Link</button>
       </form>
-      {inviteUrl && <CopyLink key={inviteUrl} url={inviteUrl} />}
-    </>}
+      {inviteUrl && <CopyLink key={inviteUrl} url={inviteUrl} label="Invite Link" />}
+    </div>}
     <ErrorMessage>{action.error}</ErrorMessage>
   </section>
 }
 
-function CreateWorkspace({ onCreated, onCancel }: { onCreated: (id: string) => Promise<void>; onCancel?: () => void }) {
+function CreateWorkspace({ onCreated, onCancel }: { onCreated: (workspace: Workspace) => void; onCancel?: () => void }) {
   const action = useAction()
   return <form className="stack" onSubmit={event => {
     event.preventDefault()
     const name = String(new FormData(event.currentTarget).get('name')).trim()
     void action.run(async () => {
+      if (!name) throw new Error('Enter a workspace name.')
       const id = await post<string>('/workspaces', { name })
-      await onCreated(id)
+      onCreated({ id, name, role: 'owner' })
     })
   }}>
-    <label>Workspace name<input name="name" required maxLength={100} /></label>
+    <label>Workspace Name<input name="name" required maxLength={100} /></label>
     <div className="row">
-      <button className="primary" disabled={action.busy}>Create workspace</button>
+      <button className="primary" disabled={action.busy}>Create Workspace</button>
       {onCancel && <button type="button" disabled={action.busy} onClick={onCancel}>Cancel</button>}
     </div>
     <ErrorMessage>{action.error}</ErrorMessage>
@@ -99,44 +99,45 @@ export function Workspaces({ user, invite }: { user: User; invite: string | null
     return () => request.abort()
   }, [user.id, loadAttempt])
 
-  async function choose(id: string) {
-    await refresh()
-    setSelected(id)
+  function choose(workspace: Workspace) {
+    setWorkspaces(existing => [...(existing ?? []), workspace])
+    setSelected(workspace.id)
     setCreating(false)
   }
 
   const workspace = workspaces?.find(item => item.id === selected) ?? workspaces?.[0]
   if (invite !== null) return <main className="auth-panel stack">
-    <h1>Join workspace</h1>
+    <h1>Join a Workspace</h1>
     <p>Accepting as <strong>{user.email}</strong></p>
     <div className="row">
-        <button className="primary" disabled={join.busy} onClick={() => void join.run(async () => {
+      <button className="primary" disabled={join.busy} onClick={() => void join.run(async () => {
         const id = await post<string>('/workspace-invites/accept', { token: invite })
         window.history.replaceState(null, '', window.location.pathname)
         window.dispatchEvent(new HashChangeEvent('hashchange'))
         setSelected(id)
+        setWorkspaces(undefined)
         setLoadError('')
         setLoadAttempt(current => current + 1)
-      })}>Accept invite</button>
-      <a href="/app/">Cancel</a>
+      })}>Accept Invite</button>
+      <a className="control" href="/app/">Cancel</a>
     </div>
     <ErrorMessage>{join.error}</ErrorMessage>
   </main>
   if (loadError && !workspaces) return <main className="centered stack">
     <ErrorMessage>{loadError}</ErrorMessage>
-    <button type="button" onClick={() => {
+    <button className="start" type="button" onClick={() => {
       setLoadError('')
       setLoadAttempt(current => current + 1)
-    }}>Retry</button>
+    }}>Try Again</button>
   </main>
-  if (!workspaces) return <main className="centered"><p role="status">Loading workspaces…</p></main>
+  if (!workspaces) return <main className="centered"><p className="muted" role="status">Loading workspaces…</p></main>
   if (!workspace) return <main className="auth-panel stack">
-    <h1>Create a workspace</h1>
+    <h1>Create a Workspace</h1>
     <CreateWorkspace onCreated={choose} />
   </main>
 
   return <main className="workspace-layout">
-    <aside className="workspace-sidebar stack">
+    <aside className="workspace-sidebar stack" aria-label="Workspace Settings">
       <div className="stack workspace-switcher">
         <label>Workspace
           <span className="select-control"><select value={workspace.id} onChange={event => {
@@ -147,7 +148,7 @@ export function Workspaces({ user, invite }: { user: User; invite: string | null
           </select></span>
         </label>
         {creating ? <CreateWorkspace onCreated={choose} onCancel={() => setCreating(false)} /> :
-          <button type="button" onClick={() => setCreating(true)}>New workspace</button>}
+          <button type="button" onClick={() => setCreating(true)}>New Workspace</button>}
       </div>
       {workspace.role === 'owner' && <Members key={workspace.id} workspace={workspace} />}
     </aside>

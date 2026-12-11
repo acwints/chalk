@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="How Arrowclip handles sign-in details, recordings, and shared viewing links.">
+    <link rel="canonical" href="https://arrowclip.com/privacy/">
+    <link rel="icon" href="/arrowclip-icon.png" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Instrument+Sans:wght@500;600&display=swap">
+    <link rel="stylesheet" href="../src/site.css">
+    <style>
+      .policy { display: grid; gap: 2rem; max-width: 66ch; }
+      .policy section { display: grid; gap: .75rem; }
+      .policy h2 { font-size: 1.5rem; text-wrap: wrap; }
+      .policy a { overflow-wrap: anywhere; }
+    </style>
+    <title>Arrowclip Privacy Policy</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#content">Skip to Content</a>
+    <header class="site-header">
+      <div class="wrap site-nav">
+        <a class="wordmark" href="/">
+          <img src="/arrowclip-icon.png" width="32" height="32" alt="">
+          Arrowclip
+        </a>
+        <nav aria-label="Main Navigation">
+          <a class="nav-sign-in" href="/app/">Sign In</a>
+        </nav>
+      </div>
+    </header>
+    <main class="section" id="content">
+      <div class="wrap section-layout">
+        <div class="section-intro">
+          <h1>Privacy Policy</h1>
+          <p>Effective December 10, 2026</p>
+        </div>
+        <div class="policy">
+          <section>
+            <h2>Account Data</h2>
+            <p>Google Sign In provides your name, verified email address, profile picture, and Google account identifier. Arrowclip stores these details to create and identify your account, sign you in, and match your email to workspace invitations. Google access is limited to your sign-in profile. Arrowclip discards Google access and refresh tokens after signing you in.</p>
+            <p>Session cookies keep you signed in. Session records can include your IP address and browser details. Workspace owners can view member and invite email addresses.</p>
+          </section>
+          <section>
+            <h2>Recordings and Viewing Links</h2>
+            <p>The desktop recorder saves recordings locally. When you choose to upload, Arrowclip stores the selected video, its title, and any transcript you attach. Workspace members can view workspace recordings. Anyone with an active viewing link can watch its recording and read its attached transcript.</p>
+            <p>You can revoke links and delete your uploads. Revocation prevents new playback sessions through the link. Media URLs that were already issued can work for up to 10 minutes. Deleted uploads are removed from storage by the next successful cleanup.</p>
+          </section>
+          <section>
+            <h2>Service Providers</h2>
+            <p>Vercel serves the website and proxies API requests. Railway runs the API, database, and private video storage. When email sign-in is enabled, Resend delivers the sign-in code to the address you provide.</p>
+          </section>
+          <section>
+            <h2>Privacy Requests</h2>
+            <p>For privacy questions or to request account deletion, email <a href="mailto:andrew@winteradvisory.llc">andrew@winteradvisory.llc</a>.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

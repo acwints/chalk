@@ -24,6 +24,8 @@ export const config = {
   rewrites: [
     { source: '/app', destination: '/app/index.html' },
     { source: '/app/', destination: '/app/index.html' },
+    { source: '/privacy', destination: '/privacy/index.html' },
+    { source: '/privacy/', destination: '/privacy/index.html' },
     ...(api ? [{ source: '/api/:path*', destination: `${api.origin}/api/:path*` }] : []),
   ],
   headers: [

@@ -25,7 +25,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new Error(data?.message || data?.error || 'Could not connect to Arrowclip. Try again.')
+    throw new Error(data?.message || data?.error_description || data?.error || 'Could not connect to Arrowclip. Try again.')
   }
   if (data === null && path !== '/auth/get-session') {
     throw new Error('Arrowclip returned an empty response. Try again.')

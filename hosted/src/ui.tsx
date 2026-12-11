@@ -20,13 +20,13 @@ export function useAction() {
     }
   }
 
-  return { busy, error, run }
+  return { busy, error, run, clear: () => setError('') }
 }
 
 export function Brand() {
   return <a className="brand" href="/" aria-label="Arrowclip home">
     <img className="brand-mark" src="/arrowclip-icon.png" width="28" height="28" alt="" />
-    Arrowclip <span className="brand-subtitle">Hosted</span>
+    Arrowclip
   </a>
 }
 
@@ -34,12 +34,12 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
   return children ? <p className="error" role="alert">{children}</p> : null
 }
 
-export function CopyLink({ url }: { url: string }) {
+export function CopyLink({ url, label = 'Share Link' }: { url: string; label?: string }) {
   const field = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   return <div className="copy-link">
-    <input ref={field} aria-label="Link" readOnly value={url} onFocus={event => event.currentTarget.select()} />
-    <button type="button" onClick={async () => {
+    <input ref={field} aria-label={label} readOnly value={url} onFocus={event => event.currentTarget.select()} />
+    <button className="primary" type="button" onClick={async () => {
       try {
         await navigator.clipboard.writeText(url)
         setCopied(true)
@@ -47,8 +47,13 @@ export function CopyLink({ url }: { url: string }) {
         field.current?.focus()
         field.current?.select()
       }
-    }}>{copied ? 'Copied' : 'Copy link'}</button>
+    }}>{copied ? 'Copied' : 'Copy Link'}</button>
+    {copied && <span className="sr-only" role="status">Link copied.</span>}
   </div>
+}
+
+export function PlayerLoading() {
+  return <div className="player-loading" role="status">Loading recording…</div>
 }
 
 export function Player({ videoUrl, transcript, refresh, onPlaying }: {
@@ -76,7 +81,7 @@ export function Player({ videoUrl, transcript, refresh, onPlaying }: {
     />
     {playbackError && <div className="row playback-error">
       <ErrorMessage>Could not play this video.</ErrorMessage>
-      <button type="button" onClick={refresh}>Reload video</button>
+      <button type="button" onClick={refresh}>Reload Video</button>
     </div>}
     {transcript && <section className="transcript" aria-label="Transcript">
       <h2>Transcript</h2>
