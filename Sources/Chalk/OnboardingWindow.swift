@@ -311,6 +311,8 @@ private struct OnboardingView: View {
             Spacer(minLength: 4)
             ShortcutChip(keys: "⌥⇧S", label: "Portrait")
             Spacer(minLength: 4)
+            ShortcutChip(keys: "⌥⇧D", label: "Custom")
+            Spacer(minLength: 4)
             ShortcutChip(keys: "⇧", label: "Draw")
             Spacer(minLength: 4)
             ShortcutChip(keys: "esc", label: "Stop")

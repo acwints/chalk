@@ -132,6 +132,19 @@ final class CapturePlanTests: XCTestCase {
         XCTAssertEqual(smaller.height, 800)
     }
 
+    func testCustomFrameClampsMinimumSizeAndBounds() {
+        let usable = CGRect(x: 100, y: 50, width: 1200, height: 800)
+        let tiny = VideoGeometry.clampCustomFrame(CGRect(x: 50, y: 20, width: 40, height: 30), in: usable)
+        XCTAssertEqual(tiny, CGRect(x: 100, y: 50, width: 240, height: 180))
+
+        let overflowing = VideoGeometry.clampCustomFrame(CGRect(x: 1000, y: 700, width: 500, height: 400), in: usable)
+        XCTAssertEqual(overflowing, CGRect(x: 800, y: 450, width: 500, height: 400))
+
+        let tallSize = VideoGeometry.size(points: CGSize(width: 600, height: 1200), scale: 2, format: .custom)
+        XCTAssertEqual(tallSize.width, 960)
+        XCTAssertEqual(tallSize.height, 1920)
+    }
+
     func testCameraAndCaptionsFitInBothFormats() {
         let screen = CGRect(x: -1512, y: 56, width: 1512, height: 874)
         for format in CaptureFormat.allCases {

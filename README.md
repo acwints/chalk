@@ -52,7 +52,7 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 ### First recording
 
-Press `⌥⇧A` to record Desktop or `⌥⇧S` to record Portrait (9:16). The two-second countdown starts immediately—you can switch between **Desktop** and **Portrait (9:16)** or drag/nudge the portrait frame during the countdown (the timer pauses while dragging and resets on change), or press `Return` to start right away.
+Press `⌥⇧A` to record Desktop, `⌥⇧S` to record Portrait (9:16), or `⌥⇧D` for a Custom area. Desktop and Portrait start a two-second countdown immediately; Custom lets you drag to draw or resize any ratio and starts the two-second countdown as soon as you release (or press `Return` to start right away).
 
 macOS asks for each permission the first time:
 
@@ -78,10 +78,10 @@ Quit Arrowclip, delete `/Applications/Arrowclip.app`, and delete `~/Library/Appl
 |---|---|
 | `⌥⇧A` | Start Desktop recording countdown (or switch to Desktop during countdown, or stop recording) |
 | `⌥⇧S` | Start Portrait (9:16) recording countdown (or switch to Portrait during countdown, or stop recording) |
+| `⌥⇧D` | Open Custom area framing when idle (or toggle click-and-drag Draw Mode while recording) |
 | `⌃⇧A` or `esc` | Cancel countdown or stop recording |
 | `⇧` + move pointer | Draw freehand while recording |
-| `⇧⌘` + move pointer | Draw a rectangle while recording |
-| `⌥⇧D` | Draw by clicking and dragging; press again to return to the normal pointer |
+| `⇧⌘` + move pointer | Draw a Spotlight rectangle while recording |
 
 `esc` is taken over only during framing, countdown, and recording. The framing guide, countdown, and recording controls are left out of the video. If macOS ends the screen capture itself, for example when you stop sharing from the menu bar, Arrowclip saves what was recorded so far.
 

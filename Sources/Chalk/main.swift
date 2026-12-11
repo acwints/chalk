@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let recordItem = NSMenuItem(title: "Record Desktop", action: #selector(toggleDesktopRecording), keyEquivalent: "a")
     private let portraitItem = NSMenuItem(title: "Record Portrait (9:16)", action: #selector(togglePortraitRecording), keyEquivalent: "s")
+    private let customItem = NSMenuItem(title: "Record Custom Area", action: #selector(toggleCustomRecording), keyEquivalent: "d")
     private let drawItem = NSMenuItem(title: "Draw Mode", action: #selector(toggleDraw), keyEquivalent: "d")
     private let discardItem = NSMenuItem(title: "Discard Recording", action: #selector(discard), keyEquivalent: "")
     private let transcriptItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyTranscript), keyEquivalent: "")
@@ -51,8 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         recordItem.keyEquivalentModifierMask = [.option, .shift]
         portraitItem.keyEquivalentModifierMask = [.option, .shift]
+        customItem.keyEquivalentModifierMask = [.option, .shift]
         drawItem.keyEquivalentModifierMask = [.option, .shift]
-        for it in [recordItem, portraitItem, drawItem, discardItem] {
+        for it in [recordItem, portraitItem, customItem, drawItem, discardItem] {
             it.target = self
             menu.addItem(it)
         }
@@ -92,7 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.session.finish()
         }
         hotkeys.register(id: HotkeyID.draw.rawValue, keyCode: kVK_ANSI_D, modifiers: optionKey | shiftKey) { [weak self] in
-            self?.session.toggleDrawMode()
+            guard let self else { return }
+            if self.session.canDraw {
+                self.session.toggleDrawMode()
+            } else {
+                self.session.toggle(format: .custom)
+            }
         }
     }
 
@@ -159,6 +166,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordItem.title = session.recordMenuTitle
         recordItem.isEnabled = session.isActive || !busy
         portraitItem.isHidden = busy
+        customItem.isHidden = busy
+        drawItem.isHidden = !session.canDraw
         drawItem.isEnabled = session.canDraw
         drawItem.state = session.isDrawModeLocked ? .on : .off
         discardItem.isHidden = !session.canDraw
@@ -199,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleDesktopRecording() { session.toggle(format: .wide) }
     @objc private func togglePortraitRecording() { session.toggle(format: .portrait) }
+    @objc private func toggleCustomRecording() { session.toggle(format: .custom) }
     @objc private func toggleDraw() { session.toggleDrawMode() }
     @objc private func discard() { session.cancel() }
 

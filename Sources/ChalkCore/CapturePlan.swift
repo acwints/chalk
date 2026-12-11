@@ -2,19 +2,44 @@ import CoreGraphics
 import Foundation
 
 public enum CaptureFormat: String, Codable, CaseIterable, Hashable, Sendable {
-    case wide, portrait
+    case wide, portrait, custom
 }
 
 public enum VideoGeometry {
     private static let portraitAspect: CGFloat = 9.0 / 16.0
+    public static let minCustomSize = CGSize(width: 240, height: 180)
 
-    /// Keeps the portrait frame inside the usable screen area as the selected center moves.
+    /// Keeps the selected capture frame inside the usable screen area.
     public static func captureFrame(format: CaptureFormat, in bounds: CGRect, center: CGPoint? = nil) -> CGRect {
-        guard format == .portrait, !bounds.isEmpty else { return bounds }
-        let height = min(bounds.height, bounds.width / portraitAspect)
-        let width = height * portraitAspect
-        let x = min(max((center?.x ?? bounds.midX) - width / 2, bounds.minX), bounds.maxX - width)
-        let y = min(max((center?.y ?? bounds.midY) - height / 2, bounds.minY), bounds.maxY - height)
+        guard !bounds.isEmpty else { return bounds }
+        switch format {
+        case .wide:
+            return bounds
+        case .portrait:
+            let height = min(bounds.height, bounds.width / portraitAspect)
+            let width = height * portraitAspect
+            let x = min(max((center?.x ?? bounds.midX) - width / 2, bounds.minX), bounds.maxX - width)
+            let y = min(max((center?.y ?? bounds.midY) - height / 2, bounds.minY), bounds.maxY - height)
+            return CGRect(x: x, y: y, width: width, height: height)
+        case .custom:
+            let width = min(bounds.width, max(minCustomSize.width, (bounds.width * 0.65).rounded()))
+            let height = min(bounds.height, max(minCustomSize.height, (bounds.height * 0.70).rounded()))
+            let x = min(max((center?.x ?? bounds.midX) - width / 2, bounds.minX), bounds.maxX - width)
+            let y = min(max((center?.y ?? bounds.midY) - height / 2, bounds.minY), bounds.maxY - height)
+            return CGRect(x: x, y: y, width: width, height: height)
+        }
+    }
+
+    /// Clamps a user-drawn custom capture rectangle inside `bounds` with a safe minimum size.
+    public static func clampCustomFrame(_ rect: CGRect, in bounds: CGRect) -> CGRect {
+        guard !bounds.isEmpty else { return bounds }
+        let standardized = rect.standardized
+        let minW = min(minCustomSize.width, bounds.width)
+        let minH = min(minCustomSize.height, bounds.height)
+        let width = min(bounds.width, max(minW, standardized.width.rounded()))
+        let height = min(bounds.height, max(minH, standardized.height.rounded()))
+        let x = min(max(standardized.minX.rounded(), bounds.minX), bounds.maxX - width)
+        let y = min(max(standardized.minY.rounded(), bounds.minY), bounds.maxY - height)
         return CGRect(x: x, y: y, width: width, height: height)
     }
 
@@ -42,7 +67,8 @@ public enum VideoGeometry {
             let units = max(18, Int(min(rawW / 18, rawH / 32, maxWidth / 18, 60).rounded(.down)))
             return (units * 18, units * 32)
         }
-        let downscale = rawW > maxWidth ? maxWidth / rawW : 1.0
+        let longest = format == .custom ? max(rawW, rawH) : rawW
+        let downscale = longest > maxWidth ? maxWidth / longest : 1.0
         let width = max(320, (Int((rawW * downscale).rounded()) / 2) * 2)
         let height = max(240, (Int((rawH * downscale).rounded()) / 2) * 2)
         return (width, height)

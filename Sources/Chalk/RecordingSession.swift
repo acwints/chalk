@@ -53,6 +53,7 @@ final class RecordingSession {
     private var takes: [UUID: Take] = [:]
     private var lastSavedDuration: Double = 0
     private var lastSavedBytes: Int64 = 0
+    private var lastCustomFrame: CGRect?
     private var preview: CapturePreview?
     private var previewDisplay: PreviewDisplay?
     private var countdown: Task<Void, Never>?
@@ -154,13 +155,24 @@ final class RecordingSession {
         let preview = CapturePreview(
             screen: screen,
             format: format,
+            initialCustomFrame: lastCustomFrame,
             onStartNow: { [weak self] in self?.commitPreview() },
             onCancel: { [weak self] in self?.cancelPreparation() },
+            onFormatChanged: { [weak self] newFormat in
+                guard let self else { return }
+                if newFormat == .custom {
+                    self.pauseCountdown()
+                    self.preview?.showCustomHint()
+                } else {
+                    self.restartCountdown()
+                }
+            },
             onAdjusted: { [weak self] in self?.restartCountdown() },
             onDragChanged: { [weak self] dragging in
                 guard let self else { return }
                 if dragging {
                     self.pauseCountdown()
+                    self.preview?.hideHint()
                 } else {
                     self.restartCountdown()
                 }
@@ -169,7 +181,11 @@ final class RecordingSession {
         self.preview = preview
         preview.show()
         onActiveChanged?(true)
-        restartCountdown()
+        if format == .custom {
+            preview.showCustomHint()
+        } else {
+            restartCountdown()
+        }
     }
 
     private func pauseCountdown() {
@@ -216,6 +232,9 @@ final class RecordingSession {
             format: preview.currentFormat,
             previewWindowIDs: preview.windowIDs
         )
+        if preview.currentFormat == .custom {
+            lastCustomFrame = preview.currentCaptureFrame
+        }
         preview.close()
         self.preview = nil
         self.previewDisplay = nil
