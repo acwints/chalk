@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import AppKit
+import ChalkCore
 import CoreImage
 import Vision
 
@@ -7,16 +8,17 @@ import Vision
 /// It is an ordinary on-screen window, so the screen recording captures it.
 /// Frames are mirrored; optionally the person is shown on black and a logo is drawn near the top.
 @MainActor
-final class CameraBubble {
+final class CameraBubble: NSObject, NSWindowDelegate {
     private var panel: NSPanel?
     private var session: AVCaptureSession?
     private var renderer: CameraFrameRenderer?
     private let sessionQueue = DispatchQueue(label: "chalk.camera")
+    private var placement: (layout: CaptureOverlayLayout, showCaptions: Bool)?
 
-    static let diameter: CGFloat = 180
-    static let margin: CGFloat = 24
-
-    func show(on screen: NSScreen, level: NSWindow.Level, backdrop: Bool, studioLight: Bool, logoPath: String?) async -> Bool {
+    func show(
+        in captureFrame: CGRect, format: CaptureFormat, showCaptions: Bool,
+        level: NSWindow.Level, backdrop: Bool, studioLight: Bool, logoPath: String?
+    ) async -> Bool {
         guard panel == nil else { return true }
         guard await Permissions.request(.video), let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device) else { return false }
@@ -26,12 +28,8 @@ final class CameraBubble {
         guard session.canAddInput(input) else { return false }
         session.addInput(input)
 
-        let d = Self.diameter
-        let rect = NSRect(
-            x: screen.visibleFrame.maxX - d - Self.margin,
-            y: screen.visibleFrame.minY + Self.margin,
-            width: d, height: d
-        )
+        let layout = CaptureOverlayLayout(frame: captureFrame, format: format)
+        let rect = layout.cameraFrame(avoidingCaptions: showCaptions)
         let win = BubblePanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         win.level = level
         win.isOpaque = false
@@ -43,9 +41,9 @@ final class CameraBubble {
         let view = BubbleView(frame: NSRect(origin: .zero, size: rect.size))
         view.wantsLayer = true
         let layer = view.layer!
-        layer.cornerRadius = d / 2
+        layer.cornerRadius = rect.width / 2
         layer.masksToBounds = true
-        layer.borderWidth = 3
+        layer.borderWidth = min(3, rect.width * 0.022)
         layer.borderColor = NSColor.white.withAlphaComponent(0.9).cgColor
         layer.backgroundColor = NSColor.black.cgColor
 
@@ -63,8 +61,10 @@ final class CameraBubble {
         output.setSampleBufferDelegate(renderer, queue: renderer.queue)
 
         win.contentView = view
-        win.orderFrontRegardless()
         panel = win
+        placement = (layout, showCaptions)
+        win.delegate = self
+        win.orderFrontRegardless()
         self.session = session
         self.renderer = renderer
         sessionQueue.async { session.startRunning() }
@@ -72,11 +72,22 @@ final class CameraBubble {
     }
 
     func hide() {
+        panel?.delegate = nil
         panel?.orderOut(nil)
         panel = nil
+        placement = nil
         if let s = session { sessionQueue.async { s.stopRunning() } }
         session = nil
         renderer = nil
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard let panel, notification.object as? NSPanel === panel, let placement else { return }
+        let original = panel.frame.origin
+        let safe = placement.layout.cameraFrame(avoidingCaptions: placement.showCaptions, origin: original).origin
+        if original.x.rounded() != safe.x.rounded() || original.y.rounded() != safe.y.rounded() {
+            panel.setFrameOrigin(safe)
+        }
     }
 
     /// Any image NSImage can read (PNG, PDF, SVG); drawn as-is, so use a light logo on a transparent background.

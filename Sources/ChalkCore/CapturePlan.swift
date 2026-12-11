@@ -1,7 +1,23 @@
 import CoreGraphics
 import Foundation
 
+public enum CaptureFormat: String, Codable, CaseIterable, Hashable, Sendable {
+    case wide, portrait
+}
+
 public enum VideoGeometry {
+    private static let portraitAspect: CGFloat = 9.0 / 16.0
+
+    /// Keeps the portrait frame inside the usable screen area as the selected center moves.
+    public static func captureFrame(format: CaptureFormat, in bounds: CGRect, center: CGPoint? = nil) -> CGRect {
+        guard format == .portrait, !bounds.isEmpty else { return bounds }
+        let height = min(bounds.height, bounds.width / portraitAspect)
+        let width = height * portraitAspect
+        let x = min(max((center?.x ?? bounds.midX) - width / 2, bounds.minX), bounds.maxX - width)
+        let y = min(max((center?.y ?? bounds.midY) - height / 2, bounds.minY), bounds.maxY - height)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
     /// Converts an AppKit screen rectangle to ScreenCaptureKit's display-local, top-left coordinates.
     public static func sourceRect(displayFrame: CGRect, captureFrame: CGRect) -> CGRect? {
         let clipped = displayFrame.intersection(captureFrame)
@@ -16,13 +32,69 @@ public enum VideoGeometry {
 
     /// Pixel size of the recorded video for a display: its backing size, scaled down to at most `maxWidth`,
     /// with even dimensions (H.264 requires them) and a floor of 320×240.
-    public static func size(points: CGSize, scale: CGFloat, maxWidth: CGFloat = 1920) -> (width: Int, height: Int) {
+    public static func size(
+        points: CGSize, scale: CGFloat, format: CaptureFormat = .wide, maxWidth: CGFloat = 1920
+    ) -> (width: Int, height: Int) {
         let rawW = points.width * scale
         let rawH = points.height * scale
+        if format == .portrait {
+            // A multiple of 18×32 preserves 9:16 with even encoder dimensions.
+            let units = max(18, Int(min(rawW / 18, rawH / 32, maxWidth / 18, 60).rounded(.down)))
+            return (units * 18, units * 32)
+        }
         let downscale = rawW > maxWidth ? maxWidth / rawW : 1.0
         let width = max(320, (Int((rawW * downscale).rounded()) / 2) * 2)
         let height = max(240, (Int((rawH * downscale).rounded()) / 2) * 2)
         return (width, height)
+    }
+}
+
+/// Places the webcam and captions in the recorded region rather than the whole display.
+public struct CaptureOverlayLayout {
+    public let captionFrame: CGRect
+    public let captionFontSize: CGFloat
+    public let captionLineLimit: Int
+    public let captionHorizontalPadding: CGFloat
+    public let captionVerticalPadding: CGFloat
+
+    private let cameraBounds: CGRect
+    private let cameraDiameter: CGFloat
+    private let gap: CGFloat
+
+    public init(frame: CGRect, format: CaptureFormat) {
+        let shortSide = min(frame.width, frame.height)
+        let margin = min(24, shortSide * 0.055)
+        let portrait = format == .portrait
+        let bottomInset = min(70, frame.height * (portrait ? 0.075 : 0.095))
+        let width = min(720, frame.width - 2 * margin)
+        let fontSize = min(portrait ? 26 : 24, width * (portrait ? 0.052 : 0.068), frame.height * 0.055)
+        let lineLimit = portrait ? 3 : 2
+        let verticalPadding = min(12, shortSide * 0.028)
+        let height = min(frame.height * 0.39, ceil(fontSize * 1.38 * CGFloat(lineLimit) + 2 * verticalPadding + 8))
+
+        captionFrame = CGRect(x: frame.midX - width / 2, y: frame.minY + bottomInset, width: width, height: height)
+        captionFontSize = fontSize
+        captionLineLimit = lineLimit
+        captionHorizontalPadding = min(portrait ? 16 : 20, width * 0.028)
+        captionVerticalPadding = verticalPadding
+        cameraBounds = frame.insetBy(dx: margin, dy: margin)
+        cameraDiameter = min(portrait ? 144 : 180, frame.width * (portrait ? 0.265 : 0.28), frame.height * 0.32)
+        gap = min(12, shortSide * 0.032)
+    }
+
+    public func cameraFrame(avoidingCaptions: Bool, origin: CGPoint? = nil) -> CGRect {
+        let maxX = cameraBounds.maxX - cameraDiameter
+        let maxY = cameraBounds.maxY - cameraDiameter
+        var frame = CGRect(
+            x: min(max(origin?.x ?? maxX, cameraBounds.minX), maxX),
+            y: min(max(origin?.y ?? cameraBounds.minY, cameraBounds.minY), maxY),
+            width: cameraDiameter,
+            height: cameraDiameter
+        )
+        if avoidingCaptions, frame.intersects(captionFrame.insetBy(dx: -gap, dy: -gap)) {
+            frame.origin.y = captionFrame.maxY + gap
+        }
+        return frame
     }
 }
 

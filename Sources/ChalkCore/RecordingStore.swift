@@ -8,15 +8,17 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
     public var sourceBundleID: String
     public var sourceWindowTitle: String
     public var transcript: String
+    public var captureFormat: CaptureFormat?
 
     public init(createdAt: Date, durationSeconds: Double, sourceApp: String, sourceBundleID: String,
-                sourceWindowTitle: String, transcript: String) {
+                sourceWindowTitle: String, transcript: String, captureFormat: CaptureFormat? = nil) {
         self.createdAt = createdAt
         self.durationSeconds = durationSeconds
         self.sourceApp = sourceApp
         self.sourceBundleID = sourceBundleID
         self.sourceWindowTitle = sourceWindowTitle
         self.transcript = transcript
+        self.captureFormat = captureFormat
     }
 }
 
@@ -86,6 +88,10 @@ public struct RecordingStore: Sendable {
     public func info(at folder: URL) -> RecordingInfo? {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(Self.infoName)) else { return nil }
         return try? Self.decoder.decode(RecordingInfo.self, from: data)
+    }
+
+    public var nextCaptureFormat: CaptureFormat {
+        recordings().first.flatMap { info(at: $0)?.captureFormat } ?? .wide
     }
 
     /// Deletes all but the newest `keep` finished recordings, plus unfinished folders older than an hour.

@@ -36,6 +36,7 @@ final class ScreenRecorder {
     func start(
         outputURL url: URL,
         showCaptions: Bool,
+        format: CaptureFormat,
         displayID: CGDirectDisplayID?,
         displayFrame: CGRect,
         captureFrame: CGRect,
@@ -47,15 +48,21 @@ final class ScreenRecorder {
         defer { isStarting = false }
 
         let micAuthorized = await Permissions.request(.audio)
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
-              let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-            Log.write("recorder: no display to capture")
+        guard let displayID,
+              let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+              let display = content.displays.first(where: { $0.displayID == displayID }),
+              let screen = NSScreen.screens.first(where: {
+                  ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
+              }),
+              screen.frame == displayFrame,
+              let sourceRect = VideoGeometry.sourceRect(displayFrame: displayFrame, captureFrame: captureFrame) else {
+            Log.write("recorder: selected display unavailable or changed before capture")
             return false
         }
 
         // Start captions before the stream so the first words are not lost or late.
         if micAuthorized {
-            startTranscription(displayID: display.displayID, showCaptions: showCaptions)
+            startTranscription(captureFrame: captureFrame, format: format, showCaptions: showCaptions)
         }
 
         let dockLayer = Int(CGWindowLevelForKey(.dockWindow))
@@ -66,21 +73,7 @@ final class ScreenRecorder {
         let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
         filter.includeMenuBar = false
 
-        let sourceRect: CGRect?
-        let selectedDisplay = display.displayID == displayID
-        if selectedDisplay {
-            sourceRect = VideoGeometry.sourceRect(displayFrame: displayFrame, captureFrame: captureFrame)
-        } else if let screen = NSScreen.screens.first(where: {
-            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display.displayID
-        }) {
-            sourceRect = VideoGeometry.sourceRect(displayFrame: screen.frame, captureFrame: screen.visibleFrame)
-        } else {
-            sourceRect = nil
-        }
-        let size = VideoGeometry.size(
-            points: sourceRect?.size ?? filter.contentRect.size,
-            scale: selectedDisplay ? backingScale : CGFloat(filter.pointPixelScale)
-        )
+        let size = VideoGeometry.size(points: sourceRect.size, scale: backingScale, format: format)
 
         for attempt in CaptureAttempt.plan(micAuthorized: micAuthorized) {
             if await startStream(attempt, url: url, filter: filter, sourceRect: sourceRect, size: size) {
@@ -99,13 +92,13 @@ final class ScreenRecorder {
     /// One attempt at starting the screen stream. A half-started stream can keep the microphone open in
     /// replayd, so a failed attempt always stops it.
     private func startStream(
-        _ attempt: CaptureAttempt, url: URL, filter: SCContentFilter, sourceRect: CGRect?, size: (width: Int, height: Int)
+        _ attempt: CaptureAttempt, url: URL, filter: SCContentFilter, sourceRect: CGRect, size: (width: Int, height: Int)
     ) async -> Bool {
         try? FileManager.default.removeItem(at: url)
         let cfg = SCStreamConfiguration()
         cfg.width = size.width
         cfg.height = size.height
-        if let sourceRect { cfg.sourceRect = sourceRect }
+        cfg.sourceRect = sourceRect
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         cfg.queueDepth = 5
         cfg.showsCursor = true
@@ -150,9 +143,9 @@ final class ScreenRecorder {
         captions.close()
     }
 
-    private func startTranscription(displayID: CGDirectDisplayID, showCaptions: Bool) {
+    private func startTranscription(captureFrame: CGRect, format: CaptureFormat, showCaptions: Bool) {
         transcript = TranscriptAccumulator()
-        if showCaptions { captions.prepare(displayID: displayID) }
+        if showCaptions { captions.prepare(captureFrame: captureFrame, format: format) }
         audio.onTranscript = { [weak self] line in
             guard let self else { return }
             self.transcript.final(line)

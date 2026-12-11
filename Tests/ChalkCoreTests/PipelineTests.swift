@@ -107,6 +107,49 @@ final class TranscriptAccumulatorTests: XCTestCase {
 }
 
 final class CapturePlanTests: XCTestCase {
+    func testPortraitFrameClampsToTheSelectedDisplay() {
+        let usable = CGRect(x: -1200, y: 350, width: 1200, height: 800)
+        let left = VideoGeometry.captureFrame(format: .portrait, in: usable, center: CGPoint(x: -1300, y: 100))
+        let right = VideoGeometry.captureFrame(format: .portrait, in: usable, center: CGPoint(x: 100, y: 1200))
+        XCTAssertEqual(left, CGRect(x: -1200, y: 350, width: 450, height: 800))
+        XCTAssertEqual(right, CGRect(x: -450, y: 350, width: 450, height: 800))
+        XCTAssertEqual(VideoGeometry.captureFrame(format: .wide, in: usable, center: .zero), usable)
+    }
+
+    func testPortraitFrameClampsVerticallyOnANarrowDisplay() {
+        let usable = CGRect(x: 100, y: 200, width: 360, height: 800)
+        let top = VideoGeometry.captureFrame(format: .portrait, in: usable, center: CGPoint(x: 300, y: 1000))
+        XCTAssertEqual(top, CGRect(x: 100, y: 360, width: 360, height: 640))
+    }
+
+    func testPortraitEncoderSizePreservesExactNineBySixteen() {
+        let retina = VideoGeometry.size(points: CGSize(width: 675, height: 1200), scale: 2, format: .portrait)
+        XCTAssertEqual(retina.width, 1080)
+        XCTAssertEqual(retina.height, 1920)
+
+        let smaller = VideoGeometry.size(points: CGSize(width: 450, height: 800), scale: 1, format: .portrait)
+        XCTAssertEqual(smaller.width, 450)
+        XCTAssertEqual(smaller.height, 800)
+    }
+
+    func testCameraAndCaptionsFitInBothFormats() {
+        let screen = CGRect(x: -1512, y: 56, width: 1512, height: 874)
+        for format in CaptureFormat.allCases {
+            let frame = VideoGeometry.captureFrame(format: format, in: screen)
+            let layout = CaptureOverlayLayout(frame: frame, format: format)
+            let camera = layout.cameraFrame(avoidingCaptions: true)
+            XCTAssertTrue(frame.contains(camera))
+            XCTAssertTrue(frame.contains(layout.captionFrame))
+            XCTAssertFalse(camera.intersects(layout.captionFrame))
+            XCTAssertEqual(camera.width, camera.height)
+
+            let dragged = layout.cameraFrame(avoidingCaptions: true, origin: CGPoint(x: frame.midX, y: frame.minY - 100))
+            XCTAssertTrue(frame.contains(dragged))
+            XCTAssertFalse(dragged.intersects(layout.captionFrame))
+            XCTAssertEqual(layout.captionLineLimit, format == .portrait ? 3 : 2)
+        }
+    }
+
     func testCaptureExcludesTopBarAndBottomDock() throws {
         let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let usable = CGRect(x: 0, y: 70, width: 1512, height: 874)

@@ -23,14 +23,14 @@ public struct AnnotationColor: Equatable, Sendable {
 /// An annotation on the recording canvas.
 public struct AnnotationStroke: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        case freehand, rectangle
+        case freehand, rectangle, spotlight
     }
 
     public var color: AnnotationColor
     public var lineWidth: CGFloat
     public let kind: Kind
     /// Points in the drawing canvas's own coordinate space (AppKit: origin at the bottom-left of the display).
-    /// For a rectangle these are the two opposing corners.
+    /// For a rectangle or spotlight these are the two opposing corners.
     public var points: [CGPoint]
 
     public init(color: AnnotationColor = .coral, lineWidth: CGFloat = 4.0, points: [CGPoint], kind: Kind = .freehand) {
@@ -41,25 +41,44 @@ public struct AnnotationStroke: Equatable, Sendable {
     }
 
     public var rectangle: CGRect? {
-        guard kind == .rectangle, let start = points.first, let end = points.last else { return nil }
+        guard kind != .freehand, let start = points.first, let end = points.last else { return nil }
         let rect = CGRect(x: min(start.x, end.x), y: min(start.y, end.y),
                           width: abs(end.x - start.x), height: abs(end.y - start.y))
         return rect.isEmpty ? nil : rect
     }
 
     public var isComplete: Bool {
-        kind == .rectangle ? rectangle != nil : points.count >= 2
+        kind == .freehand ? points.count >= 2 : rectangle != nil
     }
 }
 
 /// Drawing pen strokes, encoding frames, and building the keyframe contact sheet.
 public enum FrameImages {
+    /// Incomplete drags leave the most recent finished spotlight visible.
+    public static func spotlightIndex(in strokes: [AnnotationStroke]) -> Int? {
+        strokes.lastIndex { $0.kind == .spotlight && $0.isComplete }
+    }
+
+    public static func drawSpotlight(around rect: CGRect, within bounds: CGRect, in ctx: CGContext) {
+        let opening = rect.intersection(bounds)
+        guard !opening.isEmpty else { return }
+        ctx.saveGState()
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.38))
+        ctx.beginPath()
+        ctx.addRect(bounds)
+        ctx.addRect(opening)
+        ctx.drawPath(using: .eoFill)
+        ctx.restoreGState()
+    }
+
     /// Renders pen strokes with a faint dark halo.
     public static func drawStrokes(_ strokes: [AnnotationStroke], in ctx: CGContext) {
         ctx.saveGState()
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
-        for stroke in strokes where !stroke.points.isEmpty {
+        let spotlight = spotlightIndex(in: strokes)
+        for (index, stroke) in strokes.enumerated() where !stroke.points.isEmpty {
+            if stroke.kind == .spotlight, index != spotlight { continue }
             let strokeColor = CGColor(
                 srgbRed: stroke.color.red,
                 green: stroke.color.green,
@@ -83,7 +102,7 @@ public enum FrameImages {
         ctx.setFillColor(color)
         ctx.setLineWidth(stroke.lineWidth + extraWidth)
 
-        if stroke.kind == .rectangle {
+        if stroke.kind != .freehand {
             if let rect = stroke.rectangle { ctx.stroke(rect) }
             return
         }

@@ -8,15 +8,18 @@ final class LiveCaptions {
     private final class State: ObservableObject { @Published var text = "" }
     private struct CaptionView: View {
         @ObservedObject var state: State
+        let layout: CaptureOverlayLayout
+
         var body: some View {
             Text(state.text)
-                .font(.system(size: 24, weight: .semibold))
+                .font(.system(size: layout.captionFontSize, weight: .semibold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
+                .lineLimit(layout.captionLineLimit)
+                .minimumScaleFactor(0.8)
                 .truncationMode(.head)
-                .padding(.horizontal, 20).padding(.vertical, 12)
+                .padding(.horizontal, layout.captionHorizontalPadding)
+                .padding(.vertical, layout.captionVerticalPadding)
                 .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
                 .padding(4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -26,14 +29,11 @@ final class LiveCaptions {
     private var panel: NSPanel?
     private var hide: DispatchWorkItem?
 
-    func prepare(displayID: CGDirectDisplayID?) {
+    func prepare(captureFrame: CGRect, format: CaptureFormat) {
         close()
-        guard let screen = NSScreen.screens.first(where: {
-            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
-        }) ?? NSScreen.main else { return }
-        let width = min(720, screen.visibleFrame.width - 40)
+        let layout = CaptureOverlayLayout(frame: captureFrame, format: format)
         let window = NSPanel(
-            contentRect: NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.minY + 70, width: width, height: 110),
+            contentRect: layout.captionFrame,
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
         window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 12)
@@ -42,7 +42,7 @@ final class LiveCaptions {
         window.hasShadow = false
         window.ignoresMouseEvents = true
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        window.contentView = NSHostingView(rootView: CaptionView(state: state))
+        window.contentView = NSHostingView(rootView: CaptionView(state: state, layout: layout))
         panel = window
     }
 

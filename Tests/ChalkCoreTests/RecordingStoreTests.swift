@@ -49,6 +49,28 @@ final class RecordingStoreTests: XCTestCase {
         XCTAssertEqual(store.recordings().map(\.lastPathComponent), ["20260104-000000", "20260103-000000"])
     }
 
+    func testNextCaptureFormatUsesTheNewestSavedRecording() throws {
+        let store = RecordingStore(root: root)
+        XCTAssertEqual(store.nextCaptureFormat, .wide)
+
+        let first = Date(timeIntervalSince1970: 1_800_000_000)
+        var info = RecordingInfo(createdAt: first, durationSeconds: 4, sourceApp: "Screen", sourceBundleID: "",
+                                 sourceWindowTitle: "", transcript: "")
+        try store.finish(folder: store.makeFolder(date: first), info: info, contactSheetJPEG: Data())
+        XCTAssertEqual(store.nextCaptureFormat, .wide)
+
+        info.createdAt = first.addingTimeInterval(10)
+        info.captureFormat = .portrait
+        try store.finish(folder: store.makeFolder(date: info.createdAt), info: info, contactSheetJPEG: Data())
+        _ = try store.makeFolder(date: first.addingTimeInterval(20))
+        XCTAssertEqual(store.nextCaptureFormat, .portrait)
+
+        info.createdAt = first.addingTimeInterval(30)
+        info.captureFormat = .wide
+        try store.finish(folder: store.makeFolder(date: info.createdAt), info: info, contactSheetJPEG: Data())
+        XCTAssertEqual(store.nextCaptureFormat, .wide)
+    }
+
     func testCaptionPhraseKeepsLastWords() {
         let text = (1...20).map(String.init).joined(separator: " ")
         XCTAssertEqual(CaptionText.visiblePhrase(text), (7...20).map(String.init).joined(separator: " "))

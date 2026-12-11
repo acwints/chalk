@@ -68,18 +68,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         let active = session.isActive
-        recordItem.title = active ? "Stop Recording" : "Start Recording"
-        drawItem.isEnabled = active
+        recordItem.title = session.recordMenuTitle
+        drawItem.isEnabled = session.canDraw
         drawItem.state = session.isDrawModeLocked ? .on : .off
-        discardItem.isHidden = !active
+        discardItem.isHidden = !session.canDraw
         transcriptItem.isEnabled = lastTranscript() != nil
         shareItem.isEnabled = !active && latestRecording() != nil
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
-    /// Esc stops a recording. It is registered only while recording so Esc works normally otherwise.
+    /// Esc cancels preparation or stops recording, and works normally when idle.
     private func recordingChanged(_ active: Bool) {
-        item.button?.contentTintColor = active ? .systemRed : nil
+        item.button?.contentTintColor = session.canDraw ? .systemRed : nil
         if active {
             hostedShare.close()
             hotkeys.register(id: HotkeyID.escape.rawValue, keyCode: kVK_Escape, modifiers: 0) { [weak self] in

@@ -33,9 +33,9 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 ## macOS
 
-- Screen and microphone recording to `.mp4`, cropped to the usable display area
+- Wide and 9:16 Portrait screen and microphone recording to `.mp4`
 - Webcam bubble in the bottom-right corner, with optional studio light, black background and logo
-- Hold `⇧` and move the pointer to draw freehand, or hold `⇧⌘` to draw a rectangle
+- Hold `⇧` and move the pointer to draw freehand, or hold `⇧⌘` to draw a rectangle. Turn on Spotlight in the recording controls to dim the area outside your latest rectangle.
 - Live captions, transcribed on your Mac
 - When you stop, the video is copied to the clipboard: `⌘V` attaches it in Slack, Messages, Mail, GitHub and anywhere else that takes files
 
@@ -52,7 +52,9 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 ### First recording
 
-Press `⌥⇧A`. macOS asks for each permission the first time:
+Press `⌥⇧A` to open framing. Choose **Wide** or **Portrait**, position the portrait frame, then press **Record** or `⌥⇧A` again. Recording starts after a three-second countdown. The first take defaults to Wide, and each saved take sets the format for the next one.
+
+macOS asks for each permission the first time:
 
 1. **Screen Recording.** Allow it in System Settings, then quit Arrowclip from its menu bar icon and open it again. macOS only applies this permission after a relaunch.
 2. **Microphone**, then **Camera**. Click Allow.
@@ -74,13 +76,13 @@ Quit Arrowclip, delete `/Applications/Arrowclip.app`, and delete `~/Library/Appl
 
 | Shortcut | Action |
 |---|---|
-| `⌥⇧A` | Start or stop recording |
-| `⌃⇧A` or `esc` | Stop recording |
+| `⌥⇧A` | Open framing, confirm the frame, or stop recording |
+| `⌃⇧A` or `esc` | Cancel framing or countdown, or stop recording |
 | `⇧` + move pointer | Draw freehand while recording |
 | `⇧⌘` + move pointer | Draw a rectangle while recording |
 | `⌥⇧D` | Draw by clicking and dragging; press again to return to the normal pointer |
 
-`esc` is taken over only while a recording is running. The recording controls at the top of the screen (undo, clear, stop, discard) are left out of the video. If macOS ends the screen capture itself, for example when you stop sharing from the menu bar, Arrowclip saves what was recorded so far.
+`esc` is taken over only during framing, countdown, and recording. The framing guide, countdown, and recording controls are left out of the video. If macOS ends the screen capture itself, for example when you stop sharing from the menu bar, Arrowclip saves what was recorded so far.
 
 The menu bar icon also has **Copy Last Transcript** and **Open Recordings Folder**.
 

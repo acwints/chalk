@@ -16,22 +16,40 @@ final class RecordingSession {
     var onPermissionRequired: (() -> Void)?
     let store = RecordingStore()
 
-    var isActive: Bool { lifecycle.isActive }
+    var isActive: Bool { preview != nil || lifecycle.isActive }
+    var canDraw: Bool { state != nil }
     var isDrawModeLocked: Bool { state?.drawModeLocked ?? false }
+    var recordMenuTitle: String {
+        if countdown != nil { return "Cancel Countdown" }
+        if preview != nil { return "Record" }
+        return lifecycle.isActive ? "Stop Recording" : "Start Recording"
+    }
 
     private var lifecycle = RecordingLifecycle()
     private struct Take {
         var folder: URL
         var startedAt: Date
+        var format: CaptureFormat
         var source: (app: String, bundleID: String, title: String)?
         var result: FinishedRecording?
     }
+    private struct CaptureSelection {
+        let screen: NSScreen
+        let displayID: CGDirectDisplayID
+        let displayFrame: CGRect
+        let captureFrame: CGRect
+        let format: CaptureFormat
+        var previewWindowIDs: Set<CGWindowID>
+    }
     private var takes: [UUID: Take] = [:]
     private var lastSavedDuration: Double = 0
+    private var preview: CapturePreview?
+    private var countdown: Task<Void, Never>?
 
     private let recorder = ScreenRecorder()
     private let camera = CameraBubble()
     private var canvasPanel: LiveOverlayPanel?
+    private var spotlightPanel: LiveOverlayPanel?
     private var hudPanel: LiveOverlayPanel?
     private weak var canvasView: AnnotatorCanvasView?
     private var state: AnnotatorState?
@@ -52,21 +70,96 @@ final class RecordingSession {
         }
     }
 
-    /// Starts a recording, or stops the one in progress.
+    /// Opens framing, confirms the frame, or stops the recording.
     func toggle() {
-        if lifecycle.phase == .idle, !CGPreflightScreenCaptureAccess() {
+        if countdown != nil {
+            cancelPreparation()
+        } else if let preview {
+            preview.confirm()
+        } else if lifecycle.phase == .idle {
+            showPreview()
+        } else {
+            send(.userToggle(newID: UUID()))
+        }
+    }
+
+    /// Cancels framing and countdown, or saves the recording in progress.
+    func finish() {
+        if preview != nil { cancelPreparation() } else { send(.userStop) }
+    }
+
+    func cancel() {
+        if preview != nil { cancelPreparation() } else { send(.userDiscard) }
+    }
+
+    private func showPreview() {
+        guard CGPreflightScreenCaptureAccess() else {
             CGRequestScreenCaptureAccess()
             onPermissionRequired?()
             return
         }
-        send(.userToggle(newID: UUID()))
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main,
+              let displayID = Self.displayID(for: screen) else {
+            showToast("Could not find a display to record")
+            return
+        }
+        let displayFrame = screen.frame
+        let preview = CapturePreview(screen: screen, format: store.nextCaptureFormat, onRecord: { [weak self] format, frame in
+            guard let self, let preview = self.preview else { return }
+            self.startCountdown(CaptureSelection(
+                screen: screen, displayID: displayID, displayFrame: displayFrame, captureFrame: frame,
+                format: format, previewWindowIDs: preview.windowIDs
+            ))
+        }, onCancel: { [weak self] in self?.cancelPreparation() })
+        self.preview = preview
+        preview.show()
+        onActiveChanged?(true)
     }
 
-    /// Stops the recording in progress and saves it.
-    func finish() { send(.userStop) }
+    private func startCountdown(_ selection: CaptureSelection) {
+        guard countdown == nil, let preview else { return }
+        countdown = Task { [weak self] in
+            let clock = ContinuousClock()
+            let start = clock.now
+            do {
+                for seconds in stride(from: 3, through: 1, by: -1) {
+                    try Task.checkCancellation()
+                    preview.showCountdown(seconds)
+                    try await clock.sleep(until: start + .seconds(4 - seconds))
+                }
+                try Task.checkCancellation()
+            } catch { return }
 
-    /// Discards the recording in progress without saving or copying anything.
-    func cancel() { send(.userDiscard) }
+            guard let self else { return }
+            guard NSScreen.screens.contains(where: {
+                Self.displayID(for: $0) == selection.displayID && $0.frame == selection.displayFrame
+            }) else {
+                self.cancelPreparation()
+                self.showToast("The display changed. Choose a recording frame again.")
+                return
+            }
+            var capture = selection
+            capture.previewWindowIDs.formUnion(preview.windowIDs)
+            preview.close()
+            self.preview = nil
+            self.countdown = nil
+            self.send(.userToggle(newID: UUID()), selection: capture)
+        }
+    }
+
+    private func cancelPreparation() {
+        guard let preview else { return }
+        countdown?.cancel()
+        countdown = nil
+        self.preview = nil
+        preview.close()
+        onActiveChanged?(false)
+    }
+
+    private static func displayID(for screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
 
     func toggleDrawMode() {
         guard let state else { return }
@@ -78,14 +171,15 @@ final class RecordingSession {
 
     // MARK: - Lifecycle effects
 
-    private func send(_ event: RecordingLifecycle.Event) {
-        for effect in lifecycle.handle(event) { perform(effect) }
+    private func send(_ event: RecordingLifecycle.Event, selection: CaptureSelection? = nil) {
+        for effect in lifecycle.handle(event) { perform(effect, selection: selection) }
     }
 
-    private func perform(_ effect: RecordingLifecycle.Effect) {
+    private func perform(_ effect: RecordingLifecycle.Effect, selection: CaptureSelection?) {
         switch effect {
         case .startCapture(let id):
-            beginCapture(id)
+            guard let selection else { send(.captureFailed(id)); return }
+            beginCapture(id, selection: selection)
         case .stopCapture(let id):
             takes[id]?.source = Self.frontWindow()
             Task { [weak self] in
@@ -106,6 +200,7 @@ final class RecordingSession {
             teardown(keepCamera: keepCamera)
         case .hideCamera:
             camera.hide()
+            hideDrawingOverlays()
         case .showToast(let toast):
             switch toast {
             case .tooShort: showToast("Recording too short — nothing saved")
@@ -118,28 +213,24 @@ final class RecordingSession {
         }
     }
 
-    private func beginCapture(_ id: UUID) {
-        let mouse = NSEvent.mouseLocation
+    private func beginCapture(_ id: UUID, selection: CaptureSelection) {
         let now = Date()
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main ?? NSScreen.screens.first,
-              let folder = try? store.makeFolder(date: now) else {
+        guard let folder = try? store.makeFolder(date: now) else {
             send(.captureFailed(id))
             return
         }
-        takes[id] = Take(folder: folder, startedAt: now)
-        let displayFrame = screen.frame
-        let visibleFrame = displayFrame.intersection(screen.visibleFrame)
-        let captureFrame = visibleFrame.isEmpty ? displayFrame : visibleFrame
+        let screen = selection.screen
+        let captureFrame = selection.captureFrame
+        takes[id] = Take(folder: folder, startedAt: now, format: selection.format)
         showRecordingUI(on: screen, canvasFrame: captureFrame)
 
-        // Leave only the HUD pill and toast out of the video; strokes, captions and the camera bubble are recorded.
+        // Exclude the setup and controls. The drawing, spotlight, captions, and webcam are recorded.
         let excludedIDs = Set(
             [hudPanel?.windowNumber, toastPanel?.windowNumber]
                 .compactMap { $0 }
                 .filter { $0 > 0 }
                 .map { CGWindowID($0) }
-        )
-        let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+        ).union(selection.previewWindowIDs)
         let scale = screen.backingScaleFactor
         let cfg = Config.load()
         let videoURL = folder.appendingPathComponent(RecordingStore.videoName)
@@ -149,14 +240,15 @@ final class RecordingSession {
             guard let self else { return }
             // Camera, captions and screen capture start together rather than one after another.
             async let cameraShown: Bool = cfg.camera
-                ? self.camera.show(on: screen, level: cameraLevel, backdrop: cfg.blackBackground,
-                                   studioLight: cfg.studioLight, logoPath: cfg.logoPath)
+                ? self.camera.show(in: captureFrame, format: selection.format, showCaptions: cfg.liveCaptions,
+                                   level: cameraLevel, backdrop: cfg.blackBackground, studioLight: cfg.studioLight, logoPath: cfg.logoPath)
                 : true
             let started = await self.recorder.start(
                 outputURL: videoURL,
                 showCaptions: cfg.liveCaptions,
-                displayID: displayID,
-                displayFrame: displayFrame,
+                format: selection.format,
+                displayID: selection.displayID,
+                displayFrame: selection.displayFrame,
                 captureFrame: captureFrame,
                 backingScale: scale,
                 excludedWindowIDs: excludedIDs
@@ -182,7 +274,8 @@ final class RecordingSession {
             sourceApp: source.app,
             sourceBundleID: source.bundleID,
             sourceWindowTitle: source.title,
-            transcript: recorded.transcript
+            transcript: recorded.transcript,
+            captureFormat: take.format
         )
         do {
             try store.finish(folder: take.folder, info: info, contactSheetJPEG: recorded.contactSheetJPEG)
@@ -207,30 +300,18 @@ final class RecordingSession {
         }
         state = st
 
-        // Transparent click-through canvas covering the captured area (above popup menus). It is recorded, so
-        // strokes appear in the video.
-        let canvasWin = LiveOverlayPanel(
-            contentRect: canvasFrame,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        canvasWin.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 10)
-        canvasWin.isOpaque = false
-        canvasWin.backgroundColor = .clear
-        canvasWin.hasShadow = false
-        canvasWin.ignoresMouseEvents = true
-        canvasWin.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let bounds = NSRect(origin: .zero, size: canvasFrame.size)
+        let mask = SpotlightMaskView(frame: bounds)
+        spotlightPanel = showDrawingOverlay(mask, in: canvasFrame, levelOffset: 8)
 
-        let canvas = AnnotatorCanvasView(frame: NSRect(origin: .zero, size: canvasFrame.size), state: st)
+        let canvas = AnnotatorCanvasView(frame: bounds, state: st)
         canvas.autoresizingMask = [.width, .height]
+        canvas.onSpotlightChanged = { [weak mask] rect in mask?.spotlight = rect }
         canvas.onStrokeEnded = { [weak self] in
             self?.recorder.noteAnnotationChanged()
             self?.syncCanvasInteractivity()
         }
-        canvasWin.contentView = canvas
-        canvasWin.orderFrontRegardless()
-        canvasPanel = canvasWin
+        canvasPanel = showDrawingOverlay(canvas, in: canvasFrame, levelOffset: 10)
         canvasView = canvas
 
         // Draggable HUD pill, left out of the video.
@@ -272,6 +353,20 @@ final class RecordingSession {
         startPointerPolling()
         syncCanvasInteractivity()
         startElapsedTimer()
+    }
+
+    private func showDrawingOverlay(_ view: NSView, in frame: CGRect, levelOffset: Int) -> LiveOverlayPanel {
+        let panel = LiveOverlayPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                                     backing: .buffered, defer: false)
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + levelOffset)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.contentView = view
+        panel.orderFrontRegardless()
+        return panel
     }
 
     func showToast(_ message: String) {
@@ -382,19 +477,29 @@ final class RecordingSession {
     }
 
     private func teardown(keepCamera: Bool) {
-        if !keepCamera { camera.hide() }
-        let wasShowing = canvasPanel != nil
         elapsedTimer?.invalidate()
         elapsedTimer = nil
         recordingStartedAt = nil
         stopPointerPolling()
-        canvasPanel?.orderOut(nil)
-        canvasPanel = nil
+        if keepCamera {
+            canvasView?.endPointerStroke()
+            canvasPanel?.ignoresMouseEvents = true
+        } else {
+            camera.hide()
+            hideDrawingOverlays()
+        }
         hudPanel?.orderOut(nil)
         hudPanel = nil
-        canvasView = nil
         state = nil
-        if wasShowing { onActiveChanged?(false) }
+        onActiveChanged?(false)
+    }
+
+    private func hideDrawingOverlays() {
+        canvasPanel?.orderOut(nil)
+        canvasPanel = nil
+        spotlightPanel?.orderOut(nil)
+        spotlightPanel = nil
+        canvasView = nil
     }
 
     /// The frontmost app and its frontmost window title. Window titles come from the window list,
@@ -434,6 +539,7 @@ private final class LiveOverlayPanel: NSPanel {
 private final class AnnotatorState: ObservableObject {
     @Published var drawModeLocked: Bool = false { didSet { onInteractivityChanged?() } }
     @Published var pointerDrawingKind: AnnotationStroke.Kind? { didSet { onInteractivityChanged?() } }
+    @Published var spotlightEnabled = false
     @Published var strokeCount: Int = 0
     @Published var elapsedSeconds: Int = 0
     @Published var micAuthorized: Bool = false
@@ -454,9 +560,11 @@ private final class AnnotatorCanvasView: NSView {
     private let state: AnnotatorState
     private var strokes: [AnnotationStroke] = []
     private var activeStroke: AnnotationStroke?
+    private var visibleSpotlight: CGRect?
 
     var isDraggingStroke: Bool { activeStroke != nil }
     var onStrokeEnded: (() -> Void)?
+    var onSpotlightChanged: ((CGRect?) -> Void)?
 
     init(frame: NSRect, state: AnnotatorState) {
         self.state = state
@@ -479,24 +587,28 @@ private final class AnnotatorCanvasView: NSView {
         guard !strokes.isEmpty else { return }
         strokes.removeLast()
         state.strokeCount = strokes.count
-        needsDisplay = true
+        refreshDrawing()
+        onStrokeEnded?()
     }
 
     func clear() {
+        guard !strokes.isEmpty || activeStroke != nil else { return }
         strokes.removeAll()
         activeStroke = nil
         state.strokeCount = 0
-        needsDisplay = true
+        refreshDrawing()
+        onStrokeEnded?()
     }
 
     func beginPointerStroke(at pt: CGPoint, kind: AnnotationStroke.Kind) {
-        activeStroke = AnnotationStroke(points: [pt], kind: kind)
-        needsDisplay = true
+        let style: AnnotationStroke.Kind = kind == .rectangle && state.spotlightEnabled ? .spotlight : kind
+        activeStroke = AnnotationStroke(points: [pt], kind: style)
+        refreshDrawing()
     }
 
     func extendPointerStroke(to pt: CGPoint) {
         guard var s = activeStroke, let start = s.points.first, let last = s.points.last else { return }
-        if s.kind == .rectangle {
+        if s.kind != .freehand {
             guard pt != last else { return }
             s.points = [start, pt]
         } else {
@@ -506,7 +618,7 @@ private final class AnnotatorCanvasView: NSView {
             s.points.append(pt)
         }
         activeStroke = s
-        needsDisplay = true
+        refreshDrawing()
     }
 
     func endPointerStroke() {
@@ -516,9 +628,18 @@ private final class AnnotatorCanvasView: NSView {
                 state.strokeCount = strokes.count
             }
             activeStroke = nil
-            needsDisplay = true
+            refreshDrawing()
             onStrokeEnded?()
         }
+    }
+
+    private func refreshDrawing() {
+        needsDisplay = true
+        let inProgress = activeStroke?.kind == .spotlight ? activeStroke?.rectangle : nil
+        let spotlight = inProgress ?? FrameImages.spotlightIndex(in: strokes).flatMap { strokes[$0].rectangle }
+        guard visibleSpotlight != spotlight else { return }
+        visibleSpotlight = spotlight
+        onSpotlightChanged?(spotlight)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -530,7 +651,9 @@ private final class AnnotatorCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if activeStroke?.kind == .rectangle { extendPointerStroke(to: convert(event.locationInWindow, from: nil)) }
+        if let stroke = activeStroke, stroke.kind != .freehand {
+            extendPointerStroke(to: convert(event.locationInWindow, from: nil))
+        }
         endPointerStroke()
     }
 
@@ -539,6 +662,17 @@ private final class AnnotatorCanvasView: NSView {
         ctx.clear(bounds)
         let all = activeStroke.map { strokes + [$0] } ?? strokes
         FrameImages.drawStrokes(all, in: ctx)
+    }
+}
+
+@MainActor
+private final class SpotlightMaskView: NSView {
+    var spotlight: CGRect? { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.clear(dirtyRect)
+        if let spotlight { FrameImages.drawSpotlight(around: spotlight, within: bounds, in: ctx) }
     }
 }
 
@@ -572,10 +706,18 @@ private struct AnnotatorHUDView: View {
             HStack(spacing: 4) {
                 Image(systemName: "scribble.variable")
                     .font(.system(size: 10.5, weight: .semibold))
-                Text("⇧ Draw · ⇧⌘ Rectangle")
+                Text(state.spotlightEnabled ? "⇧ Draw · ⇧⌘ Spotlight" : "⇧ Draw · ⇧⌘ Rectangle")
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             }
             .foregroundStyle(state.isDrawingActive ? Color(red: 0.98, green: 0.27, blue: 0.22) : .secondary)
+
+            Toggle(isOn: $state.spotlightEnabled) {
+                Label("Spotlight", systemImage: "viewfinder")
+                    .labelStyle(.iconOnly)
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Dim Outside the Next Rectangle")
 
             // Undo & clear strokes
             HStack(spacing: 7) {
