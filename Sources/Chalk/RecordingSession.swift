@@ -536,7 +536,7 @@ private final class LiveOverlayPanel: NSPanel {
 // MARK: - Observable toolbar state
 
 @MainActor
-private final class AnnotatorState: ObservableObject {
+final class AnnotatorState: ObservableObject {
     @Published var drawModeLocked: Bool = false { didSet { onInteractivityChanged?() } }
     @Published var pointerDrawingKind: AnnotationStroke.Kind? { didSet { onInteractivityChanged?() } }
     @Published var spotlightEnabled = false
@@ -556,9 +556,9 @@ private final class AnnotatorState: ObservableObject {
 // MARK: - Transparent High-FPS CoreGraphics Drawing Canvas (no border so .mp4 stays pristine)
 
 @MainActor
-private final class AnnotatorCanvasView: NSView {
+final class AnnotatorCanvasView: NSView {
     private let state: AnnotatorState
-    private var strokes: [AnnotationStroke] = []
+    private var strokes: [(id: UUID, drawing: AnnotationStroke)] = []
     private var activeStroke: AnnotationStroke?
     private var visibleSpotlight: CGRect?
 
@@ -624,8 +624,12 @@ private final class AnnotatorCanvasView: NSView {
     func endPointerStroke() {
         if let s = activeStroke {
             if s.isComplete {
-                strokes.append(s)
+                let id = UUID()
+                strokes.append((id, s))
                 state.strokeCount = strokes.count
+                DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(3)) { [weak self] in
+                    self?.expireStroke(id)
+                }
             }
             activeStroke = nil
             refreshDrawing()
@@ -633,10 +637,17 @@ private final class AnnotatorCanvasView: NSView {
         }
     }
 
+    private func expireStroke(_ id: UUID) {
+        guard let index = strokes.firstIndex(where: { $0.id == id }) else { return }
+        strokes.remove(at: index)
+        state.strokeCount = strokes.count
+        refreshDrawing()
+    }
+
     private func refreshDrawing() {
         needsDisplay = true
         let inProgress = activeStroke?.kind == .spotlight ? activeStroke?.rectangle : nil
-        let spotlight = inProgress ?? FrameImages.spotlightIndex(in: strokes).flatMap { strokes[$0].rectangle }
+        let spotlight = inProgress ?? strokes.last(where: { $0.drawing.kind == .spotlight })?.drawing.rectangle
         guard visibleSpotlight != spotlight else { return }
         visibleSpotlight = spotlight
         onSpotlightChanged?(spotlight)
@@ -660,8 +671,9 @@ private final class AnnotatorCanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.clear(bounds)
-        let all = activeStroke.map { strokes + [$0] } ?? strokes
-        FrameImages.drawStrokes(all, in: ctx)
+        var drawings = strokes.map(\.drawing)
+        if let activeStroke { drawings.append(activeStroke) }
+        FrameImages.drawStrokes(drawings, in: ctx)
     }
 }
 

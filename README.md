@@ -35,7 +35,7 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 - Wide and 9:16 Portrait screen and microphone recording to `.mp4`
 - Webcam bubble in the bottom-right corner, with optional studio light, black background and logo
-- Hold `⇧` and move the pointer to draw freehand, or hold `⇧⌘` to draw a rectangle. Turn on Spotlight in the recording controls to dim the area outside your latest rectangle.
+- Hold `⇧` and move the pointer to draw freehand, or hold `⇧⌘` to draw a rectangle. Turn on Spotlight in the recording controls to dim the area outside your latest rectangle. Each drawing and its Spotlight disappear three seconds after release.
 - Live captions, transcribed on your Mac
 - When you stop, the video is copied to the clipboard: `⌘V` attaches it in Slack, Messages, Mail, GitHub and anywhere else that takes files
 
