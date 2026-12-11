@@ -630,7 +630,7 @@ private final class LiveOverlayPanel: NSPanel {
 final class AnnotatorState: ObservableObject {
     @Published var drawModeLocked: Bool = false { didSet { onInteractivityChanged?() } }
     @Published var pointerDrawingKind: AnnotationStroke.Kind? { didSet { onInteractivityChanged?() } }
-    @Published var spotlightEnabled = false
+    @Published var spotlightEnabled = true
     @Published var strokeCount: Int = 0
     @Published var elapsedSeconds: Int = 0
     @Published var micAuthorized: Bool = false
