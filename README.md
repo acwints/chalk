@@ -52,7 +52,7 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 ### First recording
 
-Press `⌥⇧A` to record Desktop or `⌥⇧S` to record Portrait (9:16). The three-second countdown starts immediately—you can switch between **Desktop** and **Portrait (9:16)** or drag/nudge the portrait frame during the countdown (the timer pauses while dragging and resets on change), or press `Return` to start right away.
+Press `⌥⇧A` to record Desktop or `⌥⇧S` to record Portrait (9:16). The two-second countdown starts immediately—you can switch between **Desktop** and **Portrait (9:16)** or drag/nudge the portrait frame during the countdown (the timer pauses while dragging and resets on change), or press `Return` to start right away.
 
 macOS asks for each permission the first time:
 

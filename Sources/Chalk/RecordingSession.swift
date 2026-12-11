@@ -186,10 +186,10 @@ final class RecordingSession {
             let clock = ContinuousClock()
             let start = clock.now
             do {
-                for seconds in stride(from: 3, through: 1, by: -1) {
+                for seconds in stride(from: 2, through: 1, by: -1) {
                     try Task.checkCancellation()
                     preview.showCountdown(seconds)
-                    try await clock.sleep(until: start + .seconds(4 - seconds))
+                    try await clock.sleep(until: start + .seconds(3 - seconds))
                 }
                 try Task.checkCancellation()
             } catch { return }
