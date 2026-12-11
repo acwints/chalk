@@ -23,10 +23,9 @@ final class RecordingSession {
     var canDraw: Bool { state != nil }
     var isDrawModeLocked: Bool { state?.drawModeLocked ?? false }
     var recordMenuTitle: String {
-        if countdown != nil { return "Cancel Countdown" }
-        if preview != nil { return "Record" }
+        if preview != nil { return "Cancel Countdown" }
         if lifecycle.isFinishing { return "Saving Recording…" }
-        return lifecycle.isActive ? "Stop Recording" : "Start Recording"
+        return lifecycle.isActive ? "Stop Recording" : "Record Desktop"
     }
 
     private var lifecycle = RecordingLifecycle()
@@ -37,6 +36,11 @@ final class RecordingSession {
         var format: CaptureFormat
         var source: (app: String, bundleID: String, title: String)?
         var result: FinishedRecording?
+    }
+    private struct PreviewDisplay {
+        let screen: NSScreen
+        let displayID: CGDirectDisplayID
+        let displayFrame: CGRect
     }
     private struct CaptureSelection {
         let screen: NSScreen
@@ -49,6 +53,7 @@ final class RecordingSession {
     private var takes: [UUID: Take] = [:]
     private var lastSavedDuration: Double = 0
     private var preview: CapturePreview?
+    private var previewDisplay: PreviewDisplay?
     private var countdown: Task<Void, Never>?
 
     private let recorder = ScreenRecorder()
@@ -75,14 +80,16 @@ final class RecordingSession {
         }
     }
 
-    /// Opens framing, confirms the frame, or stops the recording.
-    func toggle() {
-        if countdown != nil {
-            cancelPreparation()
-        } else if let preview {
-            preview.confirm()
+    /// Opens framing with an immediate countdown in `format`, switches format during countdown, or stops recording.
+    func toggle(format: CaptureFormat = .wide) {
+        if let preview {
+            if preview.currentFormat != format {
+                preview.setFormat(format)
+            } else {
+                cancelPreparation()
+            }
         } else if lifecycle.phase == .idle {
-            showPreview()
+            showPreview(format: format)
         } else {
             send(.userToggle(newID: UUID()))
         }
@@ -131,7 +138,7 @@ final class RecordingSession {
         return true
     }
 
-    private func showPreview() {
+    private func showPreview(format: CaptureFormat) {
         guard CGPreflightScreenCaptureAccess() else {
             CGRequestScreenCaptureAccess()
             onPermissionRequired?()
@@ -143,21 +150,38 @@ final class RecordingSession {
             showToast("Could not find a display to record")
             return
         }
-        let displayFrame = screen.frame
-        let preview = CapturePreview(screen: screen, format: store.nextCaptureFormat, onRecord: { [weak self] format, frame in
-            guard let self, let preview = self.preview else { return }
-            self.startCountdown(CaptureSelection(
-                screen: screen, displayID: displayID, displayFrame: displayFrame, captureFrame: frame,
-                format: format, previewWindowIDs: preview.windowIDs
-            ))
-        }, onCancel: { [weak self] in self?.cancelPreparation() })
+        previewDisplay = PreviewDisplay(screen: screen, displayID: displayID, displayFrame: screen.frame)
+        let preview = CapturePreview(
+            screen: screen,
+            format: format,
+            onStartNow: { [weak self] in self?.commitPreview() },
+            onCancel: { [weak self] in self?.cancelPreparation() },
+            onAdjusted: { [weak self] in self?.restartCountdown() },
+            onDragChanged: { [weak self] dragging in
+                guard let self else { return }
+                if dragging {
+                    self.pauseCountdown()
+                } else {
+                    self.restartCountdown()
+                }
+            }
+        )
         self.preview = preview
         preview.show()
         onActiveChanged?(true)
+        restartCountdown()
     }
 
-    private func startCountdown(_ selection: CaptureSelection) {
-        guard countdown == nil, let preview else { return }
+    private func pauseCountdown() {
+        countdown?.cancel()
+        countdown = nil
+        preview?.hideCountdown()
+    }
+
+    private func restartCountdown() {
+        countdown?.cancel()
+        countdown = nil
+        guard let preview else { return }
         countdown = Task { [weak self] in
             let clock = ContinuousClock()
             let start = clock.now
@@ -169,22 +193,33 @@ final class RecordingSession {
                 }
                 try Task.checkCancellation()
             } catch { return }
-
-            guard let self else { return }
-            guard NSScreen.screens.contains(where: {
-                Self.displayID(for: $0) == selection.displayID && $0.frame == selection.displayFrame
-            }) else {
-                self.cancelPreparation()
-                self.showToast("The display changed. Choose a recording frame again.")
-                return
-            }
-            var capture = selection
-            capture.previewWindowIDs.formUnion(preview.windowIDs)
-            preview.close()
-            self.preview = nil
-            self.countdown = nil
-            self.send(.userToggle(newID: UUID()), selection: capture)
+            self?.commitPreview()
         }
+    }
+
+    private func commitPreview() {
+        guard let preview, let display = previewDisplay else { return }
+        countdown?.cancel()
+        countdown = nil
+        guard NSScreen.screens.contains(where: {
+            Self.displayID(for: $0) == display.displayID && $0.frame == display.displayFrame
+        }) else {
+            cancelPreparation()
+            showToast("The display changed. Choose a recording frame again.")
+            return
+        }
+        let capture = CaptureSelection(
+            screen: display.screen,
+            displayID: display.displayID,
+            displayFrame: display.displayFrame,
+            captureFrame: preview.currentCaptureFrame,
+            format: preview.currentFormat,
+            previewWindowIDs: preview.windowIDs
+        )
+        preview.close()
+        self.preview = nil
+        self.previewDisplay = nil
+        send(.userToggle(newID: UUID()), selection: capture)
     }
 
     private func cancelPreparation() {
@@ -192,6 +227,7 @@ final class RecordingSession {
         countdown?.cancel()
         countdown = nil
         self.preview = nil
+        self.previewDisplay = nil
         preview.close()
         onActiveChanged?(false)
     }

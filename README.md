@@ -52,7 +52,7 @@ The portable build is in `dist/Arrowclip-win32-x64`. Release builds are unsigned
 
 ### First recording
 
-Press `⌥⇧A` to open framing. Choose **Wide** or **Portrait**, position the portrait frame, then press **Record** or `⌥⇧A` again. Recording starts after a three-second countdown. The first take defaults to Wide, and each saved take sets the format for the next one.
+Press `⌥⇧A` to record Desktop or `⌥⇧S` to record Portrait (9:16). The three-second countdown starts immediately—you can switch between **Desktop** and **Portrait (9:16)** or drag/nudge the portrait frame during the countdown (the timer pauses while dragging and resets on change), or press `Return` to start right away.
 
 macOS asks for each permission the first time:
 
@@ -76,8 +76,9 @@ Quit Arrowclip, delete `/Applications/Arrowclip.app`, and delete `~/Library/Appl
 
 | Shortcut | Action |
 |---|---|
-| `⌥⇧A` | Open framing, confirm the frame, or stop recording |
-| `⌃⇧A` or `esc` | Cancel framing or countdown, or stop recording |
+| `⌥⇧A` | Start Desktop recording countdown (or switch to Desktop during countdown, or stop recording) |
+| `⌥⇧S` | Start Portrait (9:16) recording countdown (or switch to Portrait during countdown, or stop recording) |
+| `⌃⇧A` or `esc` | Cancel countdown or stop recording |
 | `⇧` + move pointer | Draw freehand while recording |
 | `⇧⌘` + move pointer | Draw a rectangle while recording |
 | `⌥⇧D` | Draw by clicking and dragging; press again to return to the normal pointer |

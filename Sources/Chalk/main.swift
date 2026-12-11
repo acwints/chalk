@@ -22,14 +22,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var item: NSStatusItem!
 
-    private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(toggleRecording), keyEquivalent: "a")
+    private let recordItem = NSMenuItem(title: "Record Desktop", action: #selector(toggleDesktopRecording), keyEquivalent: "a")
+    private let portraitItem = NSMenuItem(title: "Record Portrait (9:16)", action: #selector(togglePortraitRecording), keyEquivalent: "s")
     private let drawItem = NSMenuItem(title: "Draw Mode", action: #selector(toggleDraw), keyEquivalent: "d")
     private let discardItem = NSMenuItem(title: "Discard Recording", action: #selector(discard), keyEquivalent: "")
     private let transcriptItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyTranscript), keyEquivalent: "")
     private let shareItem = NSMenuItem(title: "Copy Share Link…", action: #selector(shareLastRecording), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
 
-    private enum HotkeyID: UInt32 { case record = 1, stop, draw, escape }
+    private enum HotkeyID: UInt32 { case recordDesktop = 1, recordPortrait, stop, draw, escape }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Paths.ensure()
@@ -43,8 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Open Library", action: #selector(openLibrary), keyEquivalent: "1").target = self
         menu.addItem(.separator())
         recordItem.keyEquivalentModifierMask = [.option, .shift]
+        portraitItem.keyEquivalentModifierMask = [.option, .shift]
         drawItem.keyEquivalentModifierMask = [.option, .shift]
-        for it in [recordItem, drawItem, discardItem] {
+        for it in [recordItem, portraitItem, drawItem, discardItem] {
             it.target = self
             menu.addItem(it)
         }
@@ -70,8 +72,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.settings.show()
         }
 
-        hotkeys.register(id: HotkeyID.record.rawValue, keyCode: kVK_ANSI_A, modifiers: optionKey | shiftKey) { [weak self] in
-            self?.session.toggle()
+        hotkeys.register(id: HotkeyID.recordDesktop.rawValue, keyCode: kVK_ANSI_A, modifiers: optionKey | shiftKey) { [weak self] in
+            self?.session.toggle(format: .wide)
+        }
+        hotkeys.register(id: HotkeyID.recordPortrait.rawValue, keyCode: kVK_ANSI_S, modifiers: optionKey | shiftKey) { [weak self] in
+            self?.session.toggle(format: .portrait)
         }
         hotkeys.register(id: HotkeyID.stop.rawValue, keyCode: kVK_ANSI_A, modifiers: controlKey | shiftKey) { [weak self] in
             self?.session.finish()
@@ -138,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let busy = session.isBusy
         recordItem.title = session.recordMenuTitle
         recordItem.isEnabled = session.isActive || !busy
+        portraitItem.isHidden = busy
         drawItem.isEnabled = session.canDraw
         drawItem.state = session.isDrawModeLocked ? .on : .off
         discardItem.isHidden = !session.canDraw
@@ -175,7 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return (file, recording.createdAt)
     }
 
-    @objc private func toggleRecording() { session.toggle() }
+    @objc private func toggleDesktopRecording() { session.toggle(format: .wide) }
+    @objc private func togglePortraitRecording() { session.toggle(format: .portrait) }
     @objc private func toggleDraw() { session.toggleDrawMode() }
     @objc private func discard() { session.cancel() }
 
