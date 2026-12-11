@@ -68,8 +68,8 @@ function createApp({ pool, storage, origin }) {
     return c.json({ status: 'ok' })
   })
   app.use('/api/*', async (c, next) => {
-    // Stripe signs its webhook instead of sending an Origin.
-    const unsigned = c.req.path !== '/api/stripe/webhook'
+    // Polar signs its webhook instead of sending an Origin.
+    const unsigned = c.req.path !== '/api/polar/webhook'
     if (unsigned && !['GET', 'HEAD'].includes(c.req.method) && c.req.header('Origin') !== origin.origin) {
       c.res = c.json({ error: 'Invalid request origin.' }, 403)
     } else {

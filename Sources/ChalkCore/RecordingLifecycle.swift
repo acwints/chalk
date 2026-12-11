@@ -66,6 +66,15 @@ public struct RecordingLifecycle: Equatable, Sendable {
         }
     }
 
+    /// Whether any recording work is still in progress (including finishing or discarding).
+    public var isBusy: Bool { phase != .idle }
+
+    /// Whether a stopped take is still flushing and writing files to disk.
+    public var isFinishing: Bool {
+        if case .finishing = phase { return true }
+        return false
+    }
+
     /// The id of the recording whose capture is running or being set up, if any.
     public var currentID: UUID? {
         switch phase {

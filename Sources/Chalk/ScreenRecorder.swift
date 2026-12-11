@@ -9,7 +9,7 @@ import ScreenCaptureKit
 
 struct FinishedRecording: Sendable {
     var videoURL: URL
-    var contactSheetJPEG: Data
+    var contactSheetJPEG: Data?
     var durationSeconds: Double
     var transcript: String
 }
@@ -203,11 +203,14 @@ final class ScreenRecorder {
         }
 
         let frames = result.keyframes
-        guard !frames.isEmpty,
-              let sheet = FrameImages.buildContactSheet(frames: frames, maxWidth: 1280),
-              let sheetJPEG = FrameImages.encodeJPEG(sheet, maxDimension: 1280, quality: 0.78) else {
-            Log.write("recorder: failed to encode contact sheet")
-            return nil
+        let sheetJPEG: Data?
+        if !frames.isEmpty,
+           let sheet = FrameImages.buildContactSheet(frames: frames, maxWidth: 1280),
+           let encoded = FrameImages.encodeJPEG(sheet, maxDimension: 1280, quality: 0.78) {
+            sheetJPEG = encoded
+        } else {
+            Log.write("recorder: failed to encode contact sheet — saving video without contact sheet")
+            sheetJPEG = nil
         }
 
         Log.write("recorder: finished \(String(format: "%.1fs", duration)) \(frames.count) keyframes transcript=\(text.count)c -> \(url.lastPathComponent)")

@@ -38,6 +38,23 @@ final class RecordingStoreTests: XCTestCase {
         XCTAssertEqual(store.info(at: folder), info)
     }
 
+    func testFinishWithoutContactSheetStillSavesRecording() throws {
+        let store = RecordingStore(root: root)
+        let folder = try store.makeFolder()
+        let videoURL = folder.appendingPathComponent(RecordingStore.videoName)
+        try Data("video".utf8).write(to: videoURL)
+        let info = RecordingInfo(createdAt: Date(timeIntervalSince1970: 1_800_000_000), durationSeconds: 8.0,
+                                 sourceApp: "Screen", sourceBundleID: "", sourceWindowTitle: "", transcript: "saved")
+        try store.finish(folder: folder, info: info, contactSheetJPEG: nil)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: videoURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(RecordingStore.infoName).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(RecordingStore.transcriptName).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(RecordingStore.contactSheetName).path))
+        XCTAssertEqual(store.recordings().map(\.lastPathComponent), [folder.lastPathComponent])
+        XCTAssertEqual(store.info(at: folder), info)
+    }
+
     func testPruneKeepsNewest() throws {
         let store = RecordingStore(root: root)
         for i in 0..<5 {

@@ -100,7 +100,7 @@ function Billing({ workspace }: { workspace: Workspace }) {
             <button className="button signal" type="button" disabled={action.busy} onClick={() => open('checkout')}>
               {action.busy ? 'Opening Checkout…' : 'Subscribe'}
             </button>}
-          {workspace.access === 'trial' && remaining > 2 && <span className="muted small">First charge on {formatDay(workspace.trial_ends_at)}.</span>}
+          {workspace.access === 'trial' && remaining > 1 && <span className="muted small">First charge when your trial ends.</span>}
         </div>}
       <ErrorMessage>{action.error}</ErrorMessage>
     </div>

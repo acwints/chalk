@@ -1,68 +1,99 @@
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { bucket, localHarness } from './harness.mjs'
 
 const origin = 'http://127.0.0.1:55441'
 const database = 'postgresql://chalk:chalk-local@127.0.0.1:55432/chalk'
-const webhookSecret = 'whsec_arrowclip_local'
+const productId = '11111111-1111-4111-8111-111111111111'
+const otherProductId = '99999999-9999-4999-8999-999999999999'
+const customerId = '22222222-2222-4222-8222-222222222222'
+const liveSubId = '33333333-3333-4333-8333-333333333333'
+const oldSubId = '44444444-4444-4444-8444-444444444444'
+const webhookSecret = `whsec_${Buffer.from('arrowclip-polar-local-secret').toString('base64')}`
+
 assert.equal(process.env.DATABASE_URL, database, 'Billing smoke test requires the local database.')
 Object.assign(process.env, {
   PORT: new URL(origin).port,
   BETTER_AUTH_URL: origin,
-  STRIPE_SECRET_KEY: 'sk_test_arrowclip_local',
-  STRIPE_PRICE_ID: 'price_arrowclip_local',
-  STRIPE_WEBHOOK_SECRET: webhookSecret,
+  POLAR_ACCESS_TOKEN: 'polar_oat_arrowclip_local',
+  POLAR_PRODUCT_ID: productId,
+  POLAR_WEBHOOK_SECRET: webhookSecret,
 })
 
-// Stripe stays local: this fixture answers the four calls the API makes.
+// Polar stays local: this fixture answers the five endpoints the API calls.
 const subscriptions = new Map()
-const checkouts = []
+const checkouts = new Map()
+const checkoutLog = []
 const realFetch = globalThis.fetch
-globalThis.fetch = async (input, options) => {
+globalThis.fetch = async (input, options = {}) => {
   const url = new URL(input instanceof Request ? input.url : input)
-  if (url.origin !== 'https://api.stripe.com') return realFetch(input, options)
-  assert.equal(options.headers.Authorization, 'Bearer sk_test_arrowclip_local')
-  const path = url.pathname.replace('/v1/', '')
-  const params = Object.fromEntries(new URLSearchParams(options.body ?? ''))
-  if (options.method === 'POST' && path === 'checkout/sessions') {
-    checkouts.push(params)
-    return Response.json({ id: `cs_test_${checkouts.length}`, url: `https://checkout.stripe.com/c/pay/cs_test_${checkouts.length}` })
+  if (url.origin !== 'https://api.polar.sh') return realFetch(input, options)
+  assert.equal(options.headers.Authorization, 'Bearer polar_oat_arrowclip_local')
+  assert.equal(options.headers['Polar-Version'], '2026-10')
+  const path = url.pathname.replace(/^\/v1\//, '')
+  const body = options.body ? JSON.parse(options.body) : null
+  if (options.method === 'GET' && path === `products/${productId}`) {
+    return Response.json({
+      id: productId,
+      prices: [{ amount_type: 'unit_based', is_archived: false }],
+    })
   }
-  if (options.method === 'GET' && path.startsWith('checkout/sessions/cs_test_')) {
-    const checkout = checkouts[Number(path.split('_').pop()) - 1]
-    return Response.json({ client_reference_id: checkout.client_reference_id, subscription: 'sub_live' })
+  if (options.method === 'POST' && path === 'checkouts/') {
+    const id = randomUUID()
+    checkoutLog.push(body)
+    checkouts.set(id, { id, metadata: body.metadata, customer_id: customerId, subscription_id: liveSubId })
+    return Response.json({ id, url: `https://buy.polar.sh/polar_cl_${id}` })
+  }
+  if (options.method === 'GET' && path.startsWith('checkouts/')) {
+    const checkout = checkouts.get(path.split('/')[1])
+    return checkout ? Response.json(checkout) : Response.json({ detail: 'Not found' }, { status: 404 })
   }
   if (options.method === 'GET' && path.startsWith('subscriptions/')) {
     const subscription = subscriptions.get(path.split('/')[1])
-    return subscription ? Response.json(subscription) : Response.json({ error: { code: 'resource_missing' } }, { status: 404 })
+    return subscription ? Response.json(subscription) : Response.json({ detail: 'Not found' }, { status: 404 })
   }
-  if (options.method === 'POST' && path === 'billing_portal/sessions') {
-    assert.equal(params.customer, 'cus_local')
-    return Response.json({ url: 'https://billing.stripe.com/p/session/local' })
+  if (options.method === 'POST' && path === 'customer-sessions/') {
+    assert.equal(body.customer_id, customerId)
+    return Response.json({ customer_portal_url: 'https://polar.sh/arrowclip/portal?customer_session_token=local' })
   }
-  throw new Error(`Unexpected Stripe request: ${options.method} ${path}`)
+  throw new Error(`Unexpected Polar request: ${options.method} ${path}`)
 }
 
 const { runId, request, client, post, expect, signIn } = localHarness({ app: origin, fetch: realFetch })
 const db = new pg.Pool({ connectionString: database })
-// Earlier runs leave their workspaces behind; the Stripe ids this test reuses must be free.
-await db.query("UPDATE workspaces SET stripe_customer_id = NULL, stripe_subscription_id = NULL WHERE stripe_customer_id = 'cus_local'")
 const video = Buffer.alloc(4096, 1)
 
-function subscription(id, workspace, status, quantity) {
+function subscription(id, workspace, status, units, { product = productId, endedAt = null } = {}) {
   subscriptions.set(id, {
-    id, status, customer: 'cus_local', metadata: { workspace_id: workspace },
-    items: { data: [{ quantity, current_period_end: Math.floor(Date.now() / 1000) + 30 * 86_400 }] },
+    id,
+    status,
+    product_id: product,
+    customer_id: customerId,
+    metadata: { workspace_id: workspace },
+    units,
+    seats: null,
+    current_period_end: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    ended_at: endedAt,
   })
 }
 
-async function webhook(event, secret = webhookSecret) {
+async function webhook(event, { secret = webhookSecret, legacy = false } = {}) {
   const payload = JSON.stringify(event)
-  const timestamp = Math.floor(Date.now() / 1000)
-  const signature = createHmac('sha256', secret).update(`${timestamp}.${payload}`).digest('hex')
-  const response = await request(`${origin}/api/stripe/webhook`, {
-    method: 'POST', body: payload, headers: { 'Stripe-Signature': `t=${timestamp},v1=${signature}` },
+  const id = `msg_${randomUUID()}`
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const key = legacy
+    ? Buffer.from(secret, 'utf8')
+    : Buffer.from(secret.replace(/^whsec_/, ''), 'base64')
+  const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${payload}`).digest('base64')
+  const response = await request(`${origin}/api/polar/webhook`, {
+    method: 'POST',
+    body: payload,
+    headers: {
+      'webhook-id': id,
+      'webhook-timestamp': timestamp,
+      'webhook-signature': `v1,${signature}`,
+    },
   })
   await response.body?.cancel()
   return response.status
@@ -70,6 +101,9 @@ async function webhook(event, secret = webhookSecret) {
 
 try {
   await import('../railway/server.mjs')
+  // Earlier runs leave their workspaces behind; the Polar subscription ids this test reuses must be free.
+  await db.query('UPDATE workspaces SET polar_customer_id = NULL, polar_subscription_id = NULL WHERE polar_customer_id = $1', [customerId])
+
   const owner = await signIn('billing-owner')
   const member = await signIn('billing-member')
   const extra = await signIn('billing-extra')
@@ -101,16 +135,19 @@ try {
   await expect(post(member.call, '/api/workspace-invites/accept', { token: inviteMember }), 200, 'Join during the trial')
   await expect(post(member.call, `${base}/billing/checkout`), 403, 'Only the owner can subscribe')
   const { url } = await expect(post(owner.call, `${base}/billing/checkout`), 200, 'Start checkout')
-  assert.equal(url, 'https://checkout.stripe.com/c/pay/cs_test_1')
-  const [checkout] = checkouts
-  assert.equal(checkout.client_reference_id, workspace)
-  assert.equal(checkout['line_items[0][price]'], 'price_arrowclip_local')
-  assert.equal(checkout['line_items[0][quantity]'], '2', 'Checkout starts at one seat per member')
-  assert.equal(checkout['line_items[0][adjustable_quantity][minimum]'], '2')
-  assert.equal(checkout['subscription_data[metadata][workspace_id]'], workspace)
+  const checkoutId = [...checkouts.keys()][0]
+  assert.equal(url, `https://buy.polar.sh/polar_cl_${checkoutId}`)
+  const [checkout] = checkoutLog
+  assert.deepEqual(checkout.products, [productId])
+  assert.equal(checkout.units, 2, 'Checkout starts at one seat per member')
+  assert.equal(checkout.min_units, 2)
+  assert.equal(checkout.max_units, 99)
+  assert.equal(checkout.metadata.workspace_id, workspace)
   assert.equal(checkout.customer_email, owner.email)
-  assert.equal(checkout.success_url, `${origin}/app/?checkout={CHECKOUT_SESSION_ID}&workspace=${workspace}`)
-  assert.equal(Number(checkout['subscription_data[trial_end]']), Math.floor(new Date(trial.trial_ends_at) / 1000), 'Subscribing early keeps the trial')
+  assert.equal(checkout.success_url, `${origin}/app/?checkout={CHECKOUT_ID}&workspace=${workspace}`)
+  assert.equal(checkout.allow_trial, true)
+  assert.equal(checkout.trial_interval, 'day')
+  assert.equal(checkout.trial_interval_count, 6, 'Subscribing early carries remaining trial days')
 
   await db.query("UPDATE workspaces SET trial_ends_at = now() - interval '1 minute' WHERE id = $1", [workspace])
   assert.equal((await state()).access, 'paused')
@@ -122,11 +159,11 @@ try {
   assert.equal((await request(`${origin}/api/share/${link}/card`)).status, 404, 'Paused links have no preview')
   await expect(post(member.call, '/api/view-recording', { recordingId: id }), 200, 'Members can still watch')
   await post(owner.call, `${base}/billing/checkout`)
-  assert.equal(checkouts[1]['subscription_data[trial_end]'], undefined, 'An ended trial is charged at checkout')
+  assert.equal(checkoutLog[1].allow_trial, false, 'An ended trial is charged at checkout')
 
-  subscription('sub_live', workspace, 'active', 2)
-  await expect(post(owner.call, `${base}/billing/confirm`, { sessionId: 'cs_test_1' }), 204, 'Confirm checkout')
-  await expect(post(member.call, `${base}/billing/confirm`, { sessionId: 'cs_test_1' }), 403, 'Only the owner confirms checkout')
+  subscription(liveSubId, workspace, 'active', 2)
+  await expect(post(owner.call, `${base}/billing/confirm`, { sessionId: checkoutId }), 204, 'Confirm checkout')
+  await expect(post(member.call, `${base}/billing/confirm`, { sessionId: checkoutId }), 403, 'Only the owner confirms checkout')
   const paid = await state()
   assert.deepEqual([paid.access, paid.seats, paid.member_count], ['active', 2, 2])
   assert.ok(new Date(paid.paid_through) > new Date())
@@ -134,25 +171,37 @@ try {
   await expect(post(guest, '/api/view-recording', { token: link }), 200, 'Viewing links resume once paid')
   assert.equal(await expect(post(owner.call, `/api/recordings/${id}/share`), 200, 'Copy the link once paid'), link)
   await expect(post(owner.call, `${base}/billing/checkout`), 409, 'A paid workspace cannot check out twice')
-  assert.equal((await expect(post(owner.call, `${base}/billing/portal`), 200, 'Open the billing portal')).url, 'https://billing.stripe.com/p/session/local')
+  assert.equal(
+    (await expect(post(owner.call, `${base}/billing/portal`), 200, 'Open the billing portal')).url,
+    'https://polar.sh/arrowclip/portal?customer_session_token=local',
+  )
 
   await expect(post(owner.call, `${base}/invites`, { email: extra.email }), 409, 'Invites need a free seat')
-  assert.equal(await webhook({ type: 'customer.subscription.updated', data: { object: { id: 'sub_live' } } }, 'whsec_wrong'), 400, 'Reject an unsigned webhook')
-  subscription('sub_live', workspace, 'active', 3)
-  assert.equal(await webhook({ type: 'customer.subscription.updated', data: { object: { id: 'sub_live' } } }), 200)
+  assert.equal(await webhook({ type: 'subscription.updated', data: { id: liveSubId, product_id: productId } }, { secret: 'whsec_wrong' }), 400, 'Reject an unsigned webhook')
+
+  // Ignore events belonging to other apps in the same Polar organization.
+  subscription(liveSubId, workspace, 'canceled', 1, { product: otherProductId })
+  assert.equal(await webhook({ type: 'subscription.revoked', data: { id: liveSubId, product_id: otherProductId } }), 200)
+  assert.equal((await state()).access, 'active', 'Events for other Polar products never touch Arrowclip')
+
+  subscription(liveSubId, workspace, 'active', 3)
+  assert.equal(await webhook({ type: 'subscription.updated', data: { id: liveSubId, product_id: productId } }), 200)
   assert.equal((await state()).seats, 3, 'A webhook syncs added seats')
+
+  // Verify legacy UTF-8 Polar webhook signatures are also accepted.
   const inviteExtra = await expect(post(owner.call, `${base}/invites`, { email: extra.email }), 201, 'Invite into the new seat')
-  subscription('sub_live', workspace, 'active', 2)
-  assert.equal(await webhook({ type: 'invoice.paid', data: { object: { subscription: 'sub_live' } } }), 200)
+  subscription(liveSubId, workspace, 'active', 2)
+  assert.equal(await webhook({ type: 'order.paid', data: { subscription_id: liveSubId, product_id: productId } }, { legacy: true }), 200)
   await expect(post(extra.call, '/api/workspace-invites/accept', { token: inviteExtra }), 409, 'Joining needs a free seat')
 
-  subscription('sub_old', workspace, 'canceled', 1)
-  assert.equal(await webhook({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_old' } } }), 200)
+  subscription(oldSubId, workspace, 'canceled', 1)
+  assert.equal(await webhook({ type: 'subscription.revoked', data: { id: oldSubId, product_id: productId } }), 200)
   assert.equal((await state()).access, 'active', 'A late signal about an old subscription changes nothing')
-  subscription('sub_live', workspace, 'canceled', 2)
-  assert.equal(await webhook({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_live' } } }), 200)
-  assert.equal((await state()).access, 'paused', 'Canceling pauses the workspace')
-  console.log('PASS: Arrowclip trial, checkout, paused access, seats, webhooks, and the billing portal.')
+
+  subscription(liveSubId, workspace, 'canceled', 2, { endedAt: new Date(Date.now() - 1000).toISOString() })
+  assert.equal(await webhook({ type: 'subscription.revoked', data: { id: liveSubId, product_id: productId } }), 200)
+  assert.equal((await state()).access, 'paused', 'Revoking pauses the workspace')
+  console.log('PASS: Arrowclip Polar trial, checkout, paused access, seats, webhooks, org isolation, and customer portal.')
 } finally {
   await db.query('delete from "user" where email like $1', [`arrowclip-billing-%-${runId}@example.com`])
   await db.end()

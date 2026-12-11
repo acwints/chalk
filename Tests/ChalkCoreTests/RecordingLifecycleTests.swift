@@ -20,8 +20,12 @@ final class RecordingLifecycleTests: XCTestCase {
         XCTAssertEqual(m.phase, .recording(a))
         XCTAssertEqual(m.handle(.userStop), [.teardownUI(keepCamera: true), .stopCapture(a)])
         XCTAssertFalse(m.isActive)
+        XCTAssertTrue(m.isBusy)
+        XCTAssertTrue(m.isFinishing)
         XCTAssertEqual(m.handle(.finished(a, saved: true)), [.hideCamera, .writeOutputs(a), .showToast(.saved)])
         XCTAssertEqual(m.phase, .idle)
+        XCTAssertFalse(m.isBusy)
+        XCTAssertFalse(m.isFinishing)
     }
 
     func testToggleWhileRecordingStops() {

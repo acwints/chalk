@@ -32,13 +32,13 @@ The smoke test uses FFmpeg and the local services to check real email-code sign-
 
 Each workspace gets a 7-day trial with no card. After that it needs a subscription at $7.95 per seat per month. A workspace whose trial has ended is paused: uploads, new viewing links, and guest playback return 402, while members can still watch and download. One person's workspaces share a single trial.
 
-Billing is enforced only when `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET` are all set on the API. Without them every workspace is open and the Billing tab says nothing is charged. `STRIPE_PRICE_ID` is a recurring monthly per-unit price. Point a Stripe webhook at `/api/stripe/webhook` for `customer.subscription.*`, `checkout.session.completed`, and `invoice.*` events. `STRIPE_PORTAL_CONFIGURATION` optionally selects a billing portal configuration; enable quantity changes in it so owners can add and remove seats.
+Billing is enforced only when `POLAR_ACCESS_TOKEN`, `POLAR_PRODUCT_ID`, and `POLAR_WEBHOOK_SECRET` are all set on the API. Without them every workspace is open and the Billing tab says nothing is charged. `POLAR_PRODUCT_ID` is a recurring monthly per-seat or per-unit Polar product ($7.95/seat). Point a Polar webhook at `/api/polar/webhook` for `subscription.*`, `checkout.updated`, and `order.paid` events. Set `POLAR_SERVER=sandbox` for Polar sandbox testing.
 
 ```sh
 node --env-file=.env.local scripts/billing-smoke.mjs
 ```
 
-The billing smoke test starts its own API on port 55441 with a stubbed Stripe and checks the trial, checkout, paused access, seat limits, webhook signatures, out-of-order events, cancellation, and the portal.
+The billing smoke test starts its own API on port 55441 with a stubbed Polar API and checks the trial, checkout, paused access, seat limits, Standard Webhooks signatures, cross-product org isolation, out-of-order events, revocation, and the customer portal.
 
 ## Pilot activity
 

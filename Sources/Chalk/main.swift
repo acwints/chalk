@@ -10,8 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = SettingsWindowController()
     private let hostedShare = HostedShareWindow()
     private lazy var library = LibraryWindow(store: session.store) { [weak self] video, date, title, directory in
-        guard let self, !self.session.isActive else {
-            throw HostedShareFailure(message: "Stop recording before sharing this clip.")
+        guard let self, !self.session.isBusy else {
+            let message = self?.session.isFinishing == true
+                ? "Wait for the recording to finish saving before sharing."
+                : "Stop recording before sharing this clip."
+            throw HostedShareFailure(message: message)
         }
         guard self.hostedShare.show(video: video, createdAt: date, title: title, ownedDirectory: directory) else {
             throw HostedShareFailure(message: "Close the current Share Recording window and try again.")
@@ -93,6 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard session.isBusy else { return .terminateNow }
+        let waiting = session.finishForQuit {
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return waiting ? .terminateLater : .terminateNow
+    }
+
     private func configureMainMenu() {
         let main = NSMenu()
         let arrowclip = NSMenuItem()
@@ -124,13 +135,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        let active = session.isActive
+        let busy = session.isBusy
         recordItem.title = session.recordMenuTitle
+        recordItem.isEnabled = session.isActive || !busy
         drawItem.isEnabled = session.canDraw
         drawItem.state = session.isDrawModeLocked ? .on : .off
         discardItem.isHidden = !session.canDraw
-        transcriptItem.isEnabled = lastTranscript() != nil
-        shareItem.isEnabled = !active && latestRecording() != nil
+        transcriptItem.isEnabled = !busy && lastTranscript() != nil
+        shareItem.isEnabled = !busy && latestRecording() != nil
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
@@ -168,13 +180,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func discard() { session.cancel() }
 
     @objc private func copyTranscript() {
-        guard let text = lastTranscript() else { return }
+        guard !session.isBusy, let text = lastTranscript() else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
 
     @objc private func shareLastRecording() {
-        guard !session.isActive, let recording = latestRecording() else { return }
+        guard !session.isBusy, let recording = latestRecording() else { return }
         hostedShare.show(video: recording.file, createdAt: recording.createdAt)
     }
 

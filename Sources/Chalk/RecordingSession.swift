@@ -18,15 +18,19 @@ final class RecordingSession {
     let store = RecordingStore()
 
     var isActive: Bool { preview != nil || lifecycle.isActive }
+    var isBusy: Bool { preview != nil || lifecycle.isBusy }
+    var isFinishing: Bool { lifecycle.isFinishing }
     var canDraw: Bool { state != nil }
     var isDrawModeLocked: Bool { state?.drawModeLocked ?? false }
     var recordMenuTitle: String {
         if countdown != nil { return "Cancel Countdown" }
         if preview != nil { return "Record" }
+        if lifecycle.isFinishing { return "Saving Recording…" }
         return lifecycle.isActive ? "Stop Recording" : "Start Recording"
     }
 
     private var lifecycle = RecordingLifecycle()
+    private var idleWaiters: [@MainActor () -> Void] = []
     private struct Take {
         var folder: URL
         var startedAt: Date
@@ -91,6 +95,40 @@ final class RecordingSession {
 
     func cancel() {
         if preview != nil { cancelPreparation() } else { send(.userDiscard) }
+    }
+
+    /// Saves an in-progress recording (or discards an unstarted one) before quitting.
+    /// Returns true if asynchronous finalization is in flight and `completion` will run when done.
+    func finishForQuit(completion: @escaping @MainActor () -> Void) -> Bool {
+        if preview != nil {
+            cancelPreparation()
+            return false
+        }
+        guard lifecycle.isBusy else { return false }
+        var finished = false
+        let notify: @MainActor () -> Void = {
+            guard !finished else { return }
+            finished = true
+            completion()
+        }
+        idleWaiters.append(notify)
+        switch lifecycle.phase {
+        case .recording:
+            send(.userStop)
+        case .starting:
+            send(.userDiscard)
+        case .finishing, .discarding, .idle:
+            break
+        }
+        if !lifecycle.isBusy {
+            notifyIdleWaiters()
+            return false
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            notify()
+        }
+        return true
     }
 
     private func showPreview() {
@@ -174,6 +212,13 @@ final class RecordingSession {
 
     private func send(_ event: RecordingLifecycle.Event, selection: CaptureSelection? = nil) {
         for effect in lifecycle.handle(event) { perform(effect, selection: selection) }
+        if !lifecycle.isBusy { notifyIdleWaiters() }
+    }
+
+    private func notifyIdleWaiters() {
+        let waiters = idleWaiters
+        idleWaiters.removeAll()
+        for waiter in waiters { waiter() }
     }
 
     private func perform(_ effect: RecordingLifecycle.Effect, selection: CaptureSelection?) {

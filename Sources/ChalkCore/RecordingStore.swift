@@ -84,10 +84,12 @@ public struct RecordingStore: Sendable {
         return url
     }
 
-    /// Writes the transcript, contact sheet and metadata next to an already-written `recording.mp4`.
-    public func finish(folder: URL, info: RecordingInfo, contactSheetJPEG: Data) throws {
+    /// Writes the transcript, optional contact sheet and metadata next to an already-written `recording.mp4`.
+    public func finish(folder: URL, info: RecordingInfo, contactSheetJPEG: Data?) throws {
         try Data(info.transcript.utf8).write(to: folder.appendingPathComponent(Self.transcriptName), options: .atomic)
-        try contactSheetJPEG.write(to: folder.appendingPathComponent(Self.contactSheetName), options: .atomic)
+        if let contactSheetJPEG {
+            try contactSheetJPEG.write(to: folder.appendingPathComponent(Self.contactSheetName), options: .atomic)
+        }
         try Self.encoder.encode(info).write(to: folder.appendingPathComponent(Self.infoName), options: .atomic)
     }
 
