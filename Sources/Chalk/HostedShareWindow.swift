@@ -7,9 +7,11 @@ final class HostedShareWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var model: HostedShareModel?
 
-    func show(video: URL, createdAt: Date) {
+    @discardableResult
+    func show(video: URL, createdAt: Date, title: String? = nil, ownedDirectory: URL? = nil) -> Bool {
+        guard window?.isVisible != true || model?.video == video else { return false }
         if window?.isVisible != true, model?.video != video || model?.link == nil {
-            let model = HostedShareModel(api: api, video: video, createdAt: createdAt)
+            let model = HostedShareModel(api: api, video: video, createdAt: createdAt, title: title, ownedDirectory: ownedDirectory)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 440, height: 340),
                 styleMask: [.titled, .closable], backing: .buffered, defer: false
@@ -27,12 +29,13 @@ final class HostedShareWindow: NSObject, NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        return true
     }
 
     func close() { window?.close() }
 
     func windowWillClose(_ notification: Notification) {
-        guard model?.link == nil else { return }
+        guard model?.link == nil || model?.ownedDirectory != nil else { return }
         model?.dismiss()
         model = nil
         window = nil
@@ -60,6 +63,7 @@ private final class HostedShareModel: ObservableObject {
     @Published var selectedWorkspace: UUID?
 
     let video: URL
+    let ownedDirectory: URL?
     private let api: HostedShareAPI
     private var task: Task<Void, Never>?
     private var dismissed = false
@@ -70,10 +74,15 @@ private final class HostedShareModel: ObservableObject {
         let modifiedAt: Date
     }
 
-    init(api: HostedShareAPI, video: URL, createdAt: Date) {
+    init(api: HostedShareAPI, video: URL, createdAt: Date, title: String?, ownedDirectory: URL?) {
         self.api = api
         self.video = video
-        title = "Screen Recording · \(createdAt.formatted(date: .abbreviated, time: .shortened))"
+        self.ownedDirectory = ownedDirectory
+        self.title = title ?? "Screen Recording · \(createdAt.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    deinit {
+        if let ownedDirectory { try? FileManager.default.removeItem(at: ownedDirectory) }
     }
 
     func loadWorkspaces() {

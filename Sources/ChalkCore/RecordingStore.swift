@@ -22,17 +22,34 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
     }
 }
 
+/// User changes saved separately from the original recording and its capture metadata.
+public struct RecordingLibraryDetails: Codable, Equatable, Sendable {
+    public var title: String?
+    public var isKept: Bool
+    public var trimStart: Double?
+    public var trimEnd: Double?
+
+    public init(title: String? = nil, isKept: Bool = false, trimStart: Double? = nil, trimEnd: Double? = nil) {
+        self.title = title
+        self.isKept = isKept
+        self.trimStart = trimStart
+        self.trimEnd = trimEnd
+    }
+}
+
 /// On-disk layout of finished recordings. Other apps (Prefill) read this, so the names are a contract:
 ///
 ///     <root>/<yyyyMMdd-HHmmss>/recording.mp4
 ///                              transcript.txt
 ///                              contact-sheet.jpg
 ///                              recording.json
+///                              library.json (when edited)
 public struct RecordingStore: Sendable {
     public static let videoName = "recording.mp4"
     public static let transcriptName = "transcript.txt"
     public static let contactSheetName = "contact-sheet.jpg"
     public static let infoName = "recording.json"
+    public static let libraryDetailsName = "library.json"
     public static let keepLatest = 20
 
     public static var defaultRoot: URL {
@@ -90,20 +107,49 @@ public struct RecordingStore: Sendable {
         return try? Self.decoder.decode(RecordingInfo.self, from: data)
     }
 
+    public func libraryDetails(at folder: URL) -> RecordingLibraryDetails {
+        (try? readLibraryDetails(at: folder)) ?? RecordingLibraryDetails()
+    }
+
+    public func saveLibraryDetails(_ details: RecordingLibraryDetails, at folder: URL) throws {
+        // Preserve existing user edits if their sidecar cannot be read.
+        _ = try readLibraryDetails(at: folder)
+        let sidecar = folder.appendingPathComponent(Self.libraryDetailsName)
+        try Self.encoder.encode(details).write(to: sidecar, options: .atomic)
+    }
+
+    private func readLibraryDetails(at folder: URL) throws -> RecordingLibraryDetails {
+        let sidecar = folder.appendingPathComponent(Self.libraryDetailsName)
+        do {
+            let data = try Data(contentsOf: sidecar)
+            return try Self.decoder.decode(RecordingLibraryDetails.self, from: data)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return RecordingLibraryDetails()
+        }
+    }
+
+    private func preservesOriginal(at folder: URL) -> Bool {
+        guard let details = try? readLibraryDetails(at: folder) else { return true }
+        return details.isKept || details.trimStart != nil || details.trimEnd != nil
+    }
+
     public var nextCaptureFormat: CaptureFormat {
         recordings().first.flatMap { info(at: $0)?.captureFormat } ?? .wide
     }
 
-    /// Deletes all but the newest `keep` finished recordings, plus unfinished folders older than an hour.
+    /// Retains kept or trimmed recordings and the newest `keep` other finished recordings.
+    /// Unfinished folders older than an hour are also cleaned up.
     public func prune(keep: Int = RecordingStore.keepLatest) {
         let fm = FileManager.default
-        for old in recordings().dropFirst(keep) { try? fm.removeItem(at: old) }
+        for old in recordings().filter({ !preservesOriginal(at: $0) }).dropFirst(keep) { try? fm.removeItem(at: old) }
         guard let items = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey], options: [.skipsHiddenFiles]) else {
             return
         }
         for item in items where !fm.fileExists(atPath: item.appendingPathComponent(Self.infoName).path) {
             let created = (try? item.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-            if Date().timeIntervalSince(created) > 3600 { try? fm.removeItem(at: item) }
+            if Date().timeIntervalSince(created) > 3600, !preservesOriginal(at: item) {
+                try? fm.removeItem(at: item)
+            }
         }
     }
 

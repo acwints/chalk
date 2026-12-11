@@ -14,6 +14,7 @@ import SwiftUI
 final class RecordingSession {
     var onActiveChanged: ((Bool) -> Void)?
     var onPermissionRequired: (() -> Void)?
+    var onRecordingSaved: ((URL) -> Void)?
     let store = RecordingStore()
 
     var isActive: Bool { preview != nil || lifecycle.isActive }
@@ -279,10 +280,11 @@ final class RecordingSession {
         )
         do {
             try store.finish(folder: take.folder, info: info, contactSheetJPEG: recorded.contactSheetJPEG)
+            store.prune()
+            onRecordingSaved?(take.folder)
         } catch {
             Log.write("session: could not write recording files: \(error)")
         }
-        store.prune()
 
         let pb = NSPasteboard.general
         pb.clearContents()

@@ -86,6 +86,10 @@ Quit Arrowclip, delete `/Applications/Arrowclip.app`, and delete `~/Library/Appl
 
 The menu bar icon also has **Copy Last Transcript** and **Open Recordings Folder**.
 
+### Library
+
+Choose **Open Library** in the Arrowclip menu. Select a recording to play it, rename it, or choose **Keep**. Choose **Trim…**, move the start and end handles, then apply the trim. **Export MP4…** saves a copy of the selected range, and **Share…** sends that range through the hosted sharing flow after you confirm. **Reset Trim** restores full-length playback. The original file stays intact.
+
 ## Permissions
 
 | Permission | Used for |
@@ -112,7 +116,7 @@ Each recording is saved to `~/Library/Application Support/Chalk/Recordings/<yyyy
 | `contact-sheet.jpg` | Up to 6 keyframes in one image |
 | `recording.json` | `createdAt`, `durationSeconds`, `sourceApp`, `sourceBundleID`, `sourceWindowTitle`, `transcript` |
 
-The 20 most recent recordings are kept. `recording.json` is written last, so other apps can treat a folder as complete once it exists.
+Arrowclip retains the 20 most recent recordings eligible for cleanup, plus recordings that you keep or trim in the Library. Library edits are saved separately in `library.json`. The recorder writes `recording.json` last, so other apps can treat a folder as complete once it exists.
 
 ## Settings
 

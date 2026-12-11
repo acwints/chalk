@@ -9,6 +9,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hotkeys = Hotkeys()
     private let settings = SettingsWindowController()
     private let hostedShare = HostedShareWindow()
+    private lazy var library = LibraryWindow(store: session.store) { [weak self] video, date, title, directory in
+        guard let self, !self.session.isActive else {
+            throw HostedShareFailure(message: "Stop recording before sharing this clip.")
+        }
+        guard self.hostedShare.show(video: video, createdAt: date, title: title, ownedDirectory: directory) else {
+            throw HostedShareFailure(message: "Close the current Share Recording window and try again.")
+        }
+    }
     private var item: NSStatusItem!
 
     private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(toggleRecording), keyEquivalent: "a")
@@ -29,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
+        menu.addItem(withTitle: "Open Library", action: #selector(openLibrary), keyEquivalent: "1").target = self
+        menu.addItem(.separator())
         recordItem.keyEquivalentModifierMask = [.option, .shift]
         drawItem.keyEquivalentModifierMask = [.option, .shift]
         for it in [recordItem, drawItem, discardItem] {
@@ -48,8 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Arrowclip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
+        configureMainMenu()
 
         session.onActiveChanged = { [weak self] active in self?.recordingChanged(active) }
+        session.onRecordingSaved = { [weak self] folder in self?.library.recordingSaved(folder) }
         session.onPermissionRequired = { [weak self] in
             self?.session.showToast("Grant Screen Recording to Arrowclip in System Settings, then try again")
             self?.settings.show()
@@ -64,6 +76,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkeys.register(id: HotkeyID.draw.rawValue, keyCode: kVK_ANSI_D, modifiers: optionKey | shiftKey) { [weak self] in
             self?.session.toggleDrawMode()
         }
+    }
+
+    func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        let launch = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))
+        return launch?.enumCodeValue != OSType(keyAELaunchedAsLogInItem)
+    }
+
+    func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        openLibrary()
+        return true
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !session.isActive { openLibrary() }
+        return false
+    }
+
+    private func configureMainMenu() {
+        let main = NSMenu()
+        let arrowclip = NSMenuItem()
+        let appMenu = NSMenu(title: "Arrowclip")
+        appMenu.addItem(withTitle: "Open Library", action: #selector(openLibrary), keyEquivalent: "1").target = self
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit Arrowclip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        arrowclip.submenu = appMenu
+        main.addItem(arrowclip)
+
+        let edit = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.submenu = editMenu
+        main.addItem(edit)
+
+        let window = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.submenu = windowMenu
+        main.addItem(window)
+        NSApp.mainMenu = main
+        NSApp.windowsMenu = windowMenu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -82,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.contentTintColor = session.canDraw ? .systemRed : nil
         if active {
             hostedShare.close()
+            library.pausePlayback()
             hotkeys.register(id: HotkeyID.escape.rawValue, keyCode: kVK_Escape, modifiers: 0) { [weak self] in
                 self?.session.finish()
             }
@@ -124,6 +182,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let root = session.store.root
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         NSWorkspace.shared.open(root)
+    }
+
+    @objc private func openLibrary() {
+        guard !session.isActive else { return }
+        library.show()
     }
 
     @objc private func openSettings() { settings.show() }

@@ -49,6 +49,51 @@ final class RecordingStoreTests: XCTestCase {
         XCTAssertEqual(store.recordings().map(\.lastPathComponent), ["20260104-000000", "20260103-000000"])
     }
 
+    func testLibraryEditsPreserveOriginalFilesAndLegacyDefaults() throws {
+        let store = RecordingStore(root: root)
+        let folder = try store.makeFolder()
+        let info = RecordingInfo(createdAt: Date(timeIntervalSince1970: 1_800_000_000), durationSeconds: 12.5,
+                                 sourceApp: "Safari", sourceBundleID: "com.apple.Safari",
+                                 sourceWindowTitle: "Docs", transcript: "hello world")
+        let video = Data("original video".utf8)
+        let videoURL = folder.appendingPathComponent(RecordingStore.videoName)
+        try video.write(to: videoURL)
+        try store.finish(folder: folder, info: info, contactSheetJPEG: Data())
+        XCTAssertEqual(store.libraryDetails(at: folder), RecordingLibraryDetails())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(RecordingStore.libraryDetailsName).path))
+
+        let edit = RecordingLibraryDetails(title: "Launch Preview", isKept: true, trimStart: 0.5, trimEnd: 8.5)
+        try store.saveLibraryDetails(edit, at: folder)
+
+        XCTAssertEqual(store.libraryDetails(at: folder), edit)
+        XCTAssertEqual(store.recordings().map(\.lastPathComponent), [folder.lastPathComponent])
+        XCTAssertEqual(store.info(at: folder), info)
+        XCTAssertEqual(try Data(contentsOf: videoURL), video)
+    }
+
+    func testPruneProtectsKeptTrimmedAndUnreadableLibraryEdits() throws {
+        let store = RecordingStore(root: root)
+        var folders: [URL] = []
+        for day in 1...6 {
+            let folder = root.appendingPathComponent("2026010\(day)-000000")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: folder.appendingPathComponent(RecordingStore.infoName))
+            folders.append(folder)
+        }
+        try store.saveLibraryDetails(RecordingLibraryDetails(isKept: true), at: folders[0])
+        try store.saveLibraryDetails(RecordingLibraryDetails(trimStart: 0.5, trimEnd: 8.5), at: folders[1])
+        let unreadableEdit = Data("malformed".utf8)
+        let unreadableSidecar = folders[2].appendingPathComponent(RecordingStore.libraryDetailsName)
+        try unreadableEdit.write(to: unreadableSidecar)
+
+        store.prune(keep: 2)
+
+        let expected = [folders[5], folders[4], folders[2], folders[1], folders[0]].map(\.lastPathComponent)
+        XCTAssertEqual(store.recordings().map(\.lastPathComponent), expected)
+        XCTAssertThrowsError(try store.saveLibraryDetails(RecordingLibraryDetails(title: "New Name"), at: folders[2]))
+        XCTAssertEqual(try Data(contentsOf: unreadableSidecar), unreadableEdit)
+    }
+
     func testNextCaptureFormatUsesTheNewestSavedRecording() throws {
         let store = RecordingStore(root: root)
         XCTAssertEqual(store.nextCaptureFormat, .wide)
