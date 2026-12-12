@@ -78,6 +78,7 @@ private final class LibraryModel: ObservableObject {
     @Published private(set) var duration: Double?
     @Published private(set) var isTrimming = false
     @Published private(set) var work: String?
+    @Published private(set) var copied = false
     @Published var error: String?
 
     let player = AVPlayer()
@@ -87,6 +88,8 @@ private final class LibraryModel: ObservableObject {
     private let store: RecordingStore
     private let share: LibraryWindow.Share
     private var load: Task<Void, Never>?
+    private var copiedReset: Task<Void, Never>?
+    private var copiedTempDirectory: URL?
 
     init(store: RecordingStore, share: @escaping LibraryWindow.Share) {
         self.store = store
@@ -118,6 +121,8 @@ private final class LibraryModel: ObservableObject {
 
     private func loadSelection() {
         load?.cancel()
+        copiedReset?.cancel()
+        copied = false
         player.pause()
         player.replaceCurrentItem(with: nil)
         duration = nil
@@ -240,6 +245,44 @@ private final class LibraryModel: ObservableObject {
                     self.error = error.localizedDescription
                 }
             }
+        }
+    }
+
+    func copySelection() {
+        guard let clip = selected, duration != nil, !isBusy else { return }
+        guard let range = trim(for: clip.details) else {
+            placeOnClipboard(clip.video)
+            return
+        }
+
+        work = "Preparing Trimmed Clip…"
+        Task {
+            defer { work = nil }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("arrowclip-copy-\(UUID().uuidString)", isDirectory: true)
+            let output = directory.appendingPathComponent(RecordingStore.videoName)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                try await ClipExport.export(source: clip.video, to: output, trim: range)
+                if let previous = copiedTempDirectory { try? FileManager.default.removeItem(at: previous) }
+                copiedTempDirectory = directory
+                placeOnClipboard(output)
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func placeOnClipboard(_ url: URL) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.writeObjects([url as NSURL])
+        copied = true
+        copiedReset?.cancel()
+        copiedReset = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            self?.copied = false
         }
     }
 
@@ -387,9 +430,12 @@ private struct LibraryView: View {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(work).foregroundStyle(.secondary).lineLimit(1)
                 }
+                Button(model.copied ? "Copied" : "Copy File", systemImage: model.copied ? "checkmark" : "doc.on.doc", action: model.copySelection)
+                    .help("Copy local MP4 file to clipboard")
                 Button("Export MP4…", action: model.export)
-                Button("Share…", systemImage: "square.and.arrow.up", action: model.shareSelection)
+                Button("Share Link…", systemImage: "link", action: model.shareSelection)
                     .buttonStyle(.borderedProminent)
+                    .help("Upload to Arrowclip and copy a viewing link")
             }
             .disabled(model.duration == nil || model.isBusy)
         }
