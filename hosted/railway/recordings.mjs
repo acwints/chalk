@@ -453,6 +453,9 @@ export function recordingRoutes(app, { pool, requireUser, auth, storage, billing
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <title>${title}</title>
+<link rel="icon" href="${origin.origin}/favicon.ico" sizes="any">
+<link rel="icon" href="${origin.origin}/arrowclip-mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${origin.origin}/arrowclip-icon.png">
 <meta property="og:site_name" content="Arrowclip">
 <meta property="og:type" content="video.other">
 <meta property="og:title" content="${title}">
